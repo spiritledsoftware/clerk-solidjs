@@ -18,6 +18,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    pool: 'threads',
     setupFiles: ['./node_modules/@testing-library/jest-dom/vitest']
   },
   resolve: {

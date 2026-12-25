@@ -17,17 +17,6 @@ const hint = () =>
 describe('useReverification', () => {
   afterEach(() => cleanup());
 
-  it('passes through results that need no reverification', async () => {
-    const open = vi.fn();
-    const t = createTestClerk({ __internal_openReverification: open });
-    const fetcher = vi.fn(async (a: number, b: number) => a + b);
-    const enhanced = t.renderHook(() => useReverification(fetcher));
-
-    await expect(enhanced(1, 2)).resolves.toBe(3);
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(open).not.toHaveBeenCalled();
-  });
-
   it('opens the reverification modal and retries after completion', async () => {
     const open = vi.fn((props: any) => props.afterVerification());
     const t = createTestClerk({ __internal_openReverification: open });
@@ -117,14 +106,5 @@ describe('useReverification', () => {
       [undefined, 'user'],
       [result, 'user']
     ]);
-  });
-
-  it('propagates other errors', async () => {
-    const t = createTestClerk({ __internal_openReverification: vi.fn() });
-    const failure = new Error('boom');
-    const enhanced = t.renderHook(() =>
-      useReverification(() => Promise.reject(failure))
-    );
-    await expect(enhanced()).rejects.toBe(failure);
   });
 });

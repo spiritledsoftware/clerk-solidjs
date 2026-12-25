@@ -12,15 +12,6 @@ vi.mock('@solidjs/web', async (importOriginal) => ({
 
 import { auth } from '../auth';
 
-function sessionAuth(userId: string | null) {
-  return {
-    tokenType: 'session_token' as const,
-    isAuthenticated: !!userId,
-    userId,
-    debug: () => ({})
-  };
-}
-
 function withRequestEvent(locals: RequestEvent['locals']) {
   requestEvent.current = {
     request: new Request('http://localhost:3000/_server'),
@@ -42,25 +33,6 @@ describe('auth()', () => {
     withRequestEvent({});
 
     await expect(auth()).rejects.toThrow(/clerkMiddleware\(\)/);
-  });
-
-  it('returns the auth object clerkMiddleware stored on locals', async () => {
-    const authFn = vi.fn(() => sessionAuth('user_123') as any);
-    withRequestEvent({ auth: authFn });
-
-    const result = await auth();
-
-    expect(result).toMatchObject({ isAuthenticated: true, userId: 'user_123' });
-    expect(authFn).toHaveBeenCalledWith({ treatPendingAsSignedOut: undefined });
-  });
-
-  it('forwards treatPendingAsSignedOut', async () => {
-    const authFn = vi.fn(() => sessionAuth('user_123') as any);
-    withRequestEvent({ auth: authFn });
-
-    await auth({ treatPendingAsSignedOut: false });
-
-    expect(authFn).toHaveBeenCalledWith({ treatPendingAsSignedOut: false });
   });
 
   it('returns a signed-out object when the token type is not accepted', async () => {

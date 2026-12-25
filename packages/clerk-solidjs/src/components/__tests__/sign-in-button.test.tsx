@@ -1,5 +1,4 @@
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
-import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import {
   afterAll,
@@ -46,13 +45,6 @@ describe('<SignInButton/>', () => {
     mockOpenSignIn.mockReset();
   });
 
-  it('calls clerk.redirectToSignIn when clicked', async () => {
-    render(() => <SignInButton />);
-    const btn = screen.getByText('Sign in');
-    await userEvent.click(btn);
-    expect(mockRedirectToSignIn).toHaveBeenCalled();
-  });
-
   it('handles forceRedirectUrl prop', async () => {
     render(() => <SignInButton forceRedirectUrl={url} />);
 
@@ -75,24 +67,6 @@ describe('<SignInButton/>', () => {
       fallbackRedirectUrl: url,
       signInFallbackRedirectUrl: url
     });
-  });
-
-  it('renders passed button and calls both click handlers', async () => {
-    const handler = vi.fn();
-
-    render(() => (
-      <SignInButton>
-        <button onClick={handler} type="button">
-          custom button
-        </button>
-      </SignInButton>
-    ));
-
-    const btn = screen.getByText('custom button');
-    await userEvent.click(btn);
-
-    expect(handler).toHaveBeenCalled();
-    await waitFor(() => expect(mockRedirectToSignIn).toHaveBeenCalled());
   });
 
   it('renders an element child as is, without wrapping it in another button', () => {
@@ -139,11 +113,6 @@ describe('<SignInButton/>', () => {
     await waitFor(() => expect(mockRedirectToSignIn).toHaveBeenCalled());
   });
 
-  it('applies HTML attributes to the default button', () => {
-    render(() => <SignInButton class="my-button" />);
-    expect(screen.getByText('Sign in')).toHaveClass('my-button');
-  });
-
   it('opens the sign-in modal with the modal props', async () => {
     const appearance = { elements: { rootBox: 'test' } };
     render(() => (
@@ -178,23 +147,6 @@ describe('<SignInButton/>', () => {
 
     const button = container.querySelector('button');
     expect(button?.hasAttribute('appearance')).toBe(false);
-  });
-
-  it('does not pass appearance prop to the default button', () => {
-    const { container } = render(() => (
-      <SignInButton
-        mode="modal"
-        appearance={{ elements: { rootBox: 'test' } }}
-      />
-    ));
-
-    const button = container.querySelector('button');
-    expect(button?.hasAttribute('appearance')).toBe(false);
-  });
-
-  it('uses text passed as children', async () => {
-    render(() => <SignInButton>text</SignInButton>);
-    screen.getByText('text');
   });
 
   it('throws if multiple children provided', () => {

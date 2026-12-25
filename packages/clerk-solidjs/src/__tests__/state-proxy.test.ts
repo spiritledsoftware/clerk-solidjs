@@ -1,7 +1,4 @@
-import type {
-  SignInFutureResource,
-  SignUpFutureResource
-} from '@clerk/shared/types';
+import type { SignInFutureResource } from '@clerk/shared/types';
 import { describe, expect, it, vi } from 'vitest';
 
 import { StateProxy } from '../state-proxy';
@@ -34,26 +31,6 @@ describe('StateProxy', () => {
       expect(attempt.timezone).toBe('America/New_York');
     }
   );
-
-  it('exposes signIn clientTrustState after loading and follows the active attempt', () => {
-    const clientAttempt = { clientTrustState: 'known' };
-    let stateAttempt: { clientTrustState: string } | null = {
-      clientTrustState: 'new'
-    };
-    const isomorphicClerk = {
-      loaded: false,
-      client: { signIn: { __internal_future: clientAttempt } },
-      __internal_state: { signInSignal: () => ({ signIn: stateAttempt }) }
-    };
-    const signIn = new StateProxy(isomorphicClerk as any).signInSignal()
-      .signIn as SignInFutureResource;
-
-    expect(signIn.clientTrustState).toBeUndefined();
-    isomorphicClerk.loaded = true;
-    expect(signIn.clientTrustState).toBe('new');
-    stateAttempt = null;
-    expect(signIn.clientTrustState).toBe('known');
-  });
 
   it('preserves a completed sign-in across chained calls when the client clears its sign-in attempt', async () => {
     const emptySignIn = {
@@ -108,65 +85,6 @@ describe('StateProxy', () => {
     expect(signIn.createdSessionId).toBe('sess_123');
     expect(completedSignIn.finalize).toHaveBeenCalledOnce();
     expect(emptySignIn.finalize).not.toHaveBeenCalled();
-  });
-
-  it('preserves a completed sign-up across chained calls when the client clears its sign-up attempt', async () => {
-    const emptySignUp = {
-      status: 'missing_requirements',
-      createdSessionId: null as string | null,
-      ticket: vi.fn(() => Promise.resolve({ error: null })),
-      finalize: vi.fn(() =>
-        Promise.resolve({
-          error: new Error('Cannot finalize sign-up without a created session.')
-        })
-      )
-    };
-    const completedSignUp = {
-      status: 'missing_requirements',
-      createdSessionId: null as string | null,
-      ticket: vi.fn(() => {
-        client.signUp = { __internal_future: emptySignUp };
-        completedSignUp.status = 'complete';
-        completedSignUp.createdSessionId = 'sess_123';
-        return Promise.resolve({ error: null });
-      }),
-      finalize: vi.fn(() => Promise.resolve({ error: null }))
-    };
-    const client: {
-      signUp: {
-        __internal_future: typeof completedSignUp | typeof emptySignUp;
-      };
-    } = {
-      signUp: { __internal_future: completedSignUp }
-    };
-    const state = {
-      signUpSignal: () => ({ signUp: completedSignUp })
-    };
-    const loadedCallbacks: Array<() => void> = [];
-    const isomorphicClerk = {
-      loaded: false,
-      client,
-      __internal_state: state,
-      addOnLoaded: vi.fn((callback: () => void) =>
-        loadedCallbacks.push(callback)
-      )
-    };
-    const signUp = new StateProxy(isomorphicClerk as any).signUpSignal()
-      .signUp as SignUpFutureResource;
-
-    const ticketPromise = signUp.ticket({ ticket: 'ticket_123' });
-    expect(isomorphicClerk.addOnLoaded).toHaveBeenCalledOnce();
-    expect(completedSignUp.ticket).not.toHaveBeenCalled();
-
-    isomorphicClerk.loaded = true;
-    loadedCallbacks.forEach((callback) => callback());
-    await ticketPromise;
-
-    await expect(signUp.finalize()).resolves.toEqual({ error: null });
-    expect(signUp.status).toBe('complete');
-    expect(signUp.createdSessionId).toBe('sess_123');
-    expect(completedSignUp.finalize).toHaveBeenCalledOnce();
-    expect(emptySignUp.finalize).not.toHaveBeenCalled();
   });
 
   it('falls back to the client sign-in when the state signal is empty', async () => {

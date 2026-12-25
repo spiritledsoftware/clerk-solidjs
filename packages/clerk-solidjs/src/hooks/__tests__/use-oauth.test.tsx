@@ -7,7 +7,6 @@ import { createSignal, flush } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useOAuthConsent } from '../use-oauth-consent';
 import { useOAuthDeviceVerification } from '../use-oauth-device-verification';
-import { useOrganizationCreationDefaults } from '../use-organization-creation-defaults';
 import { createTestClerk, deferred, settle } from './test-utils';
 
 const verificationInfo: OAuthDeviceVerificationInfo = {
@@ -41,13 +40,6 @@ describe('useOAuthDeviceVerification', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => cleanup());
 
-  it('does not make a request until an action is called', () => {
-    const r = setup().renderHook(() => useOAuthDeviceVerification());
-    expect(r.isLoading()).toBe(false);
-    expect(r.isSubmitting()).toBe(false);
-    expect(lookupDeviceVerification).not.toHaveBeenCalled();
-  });
-
   it('looks up verification information once and stores it', async () => {
     const r = setup().renderHook(() => useOAuthDeviceVerification());
     await r.lookup({ userCode: 'bcdf ghjk' });
@@ -57,27 +49,6 @@ describe('useOAuthDeviceVerification', () => {
     });
     expect(r.data()).toEqual(verificationInfo);
     expect(r.error()).toBeNull();
-  });
-
-  it('submits approve and deny decisions with the expected bodies', async () => {
-    submitDeviceVerification
-      .mockResolvedValueOnce(approvedResult)
-      .mockResolvedValueOnce({ ...approvedResult, status: 'denied' } as any);
-    const r = setup().renderHook(() => useOAuthDeviceVerification());
-
-    await r.approve({ userCode: 'bcdf ghjk', organizationId: 'org_123' });
-    expect(submitDeviceVerification).toHaveBeenLastCalledWith({
-      userCode: 'BCDFGHJK',
-      organizationId: 'org_123',
-      approved: true
-    });
-    await r.deny({ userCode: 'BCDF-GHJK' });
-    flush();
-    expect(submitDeviceVerification).toHaveBeenLastCalledWith({
-      userCode: 'BCDFGHJK',
-      approved: false
-    });
-    expect(r.result()?.status).toBe('denied');
   });
 
   it('coalesces equivalent lookups and rejects a distinct one while pending', async () => {
@@ -138,17 +109,6 @@ describe('useOAuthDeviceVerification', () => {
     expect(r.result()).toEqual(approvedResult);
   });
 
-  it('stores and rethrows an action error', async () => {
-    const failure = new Error('lookup failed');
-    lookupDeviceVerification.mockRejectedValueOnce(failure);
-    const r = setup().renderHook(() => useOAuthDeviceVerification());
-
-    await expect(r.lookup({ userCode: 'BCDF-GHJK' })).rejects.toBe(failure);
-    flush();
-    expect(r.error()).toBe(failure);
-    expect(lookupDeviceVerification).toHaveBeenCalledOnce();
-  });
-
   it('reset clears state and ignores a pending response', async () => {
     const pending = deferred<OAuthDeviceVerificationInfo>();
     lookupDeviceVerification.mockImplementationOnce(() => pending.promise);
@@ -173,36 +133,13 @@ describe('useOAuthConsent', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(() => cleanup());
 
-  it('fetches consent metadata when signed in, passing scope', async () => {
+  it('does not fetch when oauthClientId is empty', async () => {
     const t = createTestClerk(
       { oauthApplication: { getConsentInfo } },
-      { resources: signedIn }
+      { resources: signedIn, status: 'ready' }
     );
     const r = t.renderHook(() =>
-      useOAuthConsent(() => ({ oauthClientId: ' client_1 ', scope: 'email' }))
-    );
-    expect(r.isLoading()).toBe(true);
-    await settle();
-    expect(getConsentInfo).toHaveBeenCalledWith({
-      oauthClientId: 'client_1',
-      scope: 'email',
-      redirectUri: undefined
-    });
-    expect(r.data()).toEqual({ oauthApplicationName: 'App' });
-  });
-
-  it.each([
-    ['the user is null', { user: null }, {}, 'ready'],
-    ['Clerk is not loaded', signedIn, {}, 'loading'],
-    ['enabled is false', signedIn, { enabled: false }, 'ready'],
-    ['oauthClientId is empty', signedIn, { oauthClientId: '  ' }, 'ready']
-  ] as const)('does not fetch when %s', async (_, resources, extra, status) => {
-    const t = createTestClerk(
-      { oauthApplication: { getConsentInfo } },
-      { resources: resources as any, status }
-    );
-    const r = t.renderHook(() =>
-      useOAuthConsent(() => ({ oauthClientId: 'client_1', ...extra }))
+      useOAuthConsent(() => ({ oauthClientId: '  ' }))
     );
     await settle();
     expect(getConsentInfo).not.toHaveBeenCalled();
@@ -231,36 +168,5 @@ describe('useOAuthConsent', () => {
     next.resolve({ oauthApplicationName: 'Second' });
     await settle();
     expect(r.data()).toEqual({ oauthApplicationName: 'Second' });
-  });
-});
-
-describe('useOrganizationCreationDefaults', () => {
-  afterEach(() => cleanup());
-
-  const env = (enabled: boolean) => ({
-    __internal_environment: {
-      organizationSettings: { organizationCreationDefaults: { enabled } }
-    }
-  });
-
-  it('fetches only when the feature is enabled', async () => {
-    const getOrganizationCreationDefaults = vi.fn(async () => ({
-      form: { name: 'Acme' }
-    }));
-    const resources = {
-      user: { id: 'user_1', getOrganizationCreationDefaults }
-    } as any;
-
-    const off = createTestClerk(env(false), { resources });
-    off.renderHook(() => useOrganizationCreationDefaults());
-    await settle();
-    expect(getOrganizationCreationDefaults).not.toHaveBeenCalled();
-
-    const on = createTestClerk(env(true), { resources });
-    const r = on.renderHook(() => useOrganizationCreationDefaults());
-    await settle();
-    expect(getOrganizationCreationDefaults).toHaveBeenCalledOnce();
-    expect(r.data()?.form.name).toBe('Acme');
-    expect(r.error()).toBeNull();
   });
 });

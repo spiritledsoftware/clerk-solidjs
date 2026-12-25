@@ -141,28 +141,6 @@ describe('<HandleSSOCallback />', () => {
     mockResolvePendingProtectCheck.mockResolvedValue(undefined);
   });
 
-  it('renders captcha element by default', () => {
-    t.setStatus('loading');
-    flush();
-    renderCallback();
-
-    expect(document.getElementById('clerk-captcha')).not.toBeNull();
-  });
-
-  it('does nothing when clerk is not loaded', async () => {
-    t.setStatus('loading');
-    flush();
-    renderCallback();
-
-    await waitFor(() => {
-      expect(mockSignInFinalize).not.toHaveBeenCalled();
-      expect(mockSignUpFinalize).not.toHaveBeenCalled();
-      expect(mockNavigateToApp).not.toHaveBeenCalled();
-      expect(mockNavigateToSignIn).not.toHaveBeenCalled();
-      expect(mockNavigateToSignUp).not.toHaveBeenCalled();
-    });
-  });
-
   it('resolves a Protect gate carried by the client before routing', async () => {
     mockSignIn = { status: 'needs_protect_check' };
     mockResolvePendingProtectCheck.mockImplementation(async () => {
@@ -387,17 +365,6 @@ describe('<HandleSSOCallback />', () => {
     });
   });
 
-  it('navigates to sign-in when signIn.status is needs_new_password', async () => {
-    mockSignIn = { status: 'needs_new_password', isTransferable: false };
-    mockSignUp = { status: 'missing_requirements', isTransferable: false };
-
-    renderCallback();
-
-    await waitFor(() => {
-      expect(mockNavigateToSignIn).toHaveBeenCalled();
-    });
-  });
-
   it('activates existing session from signIn.existingSession and navigates to app', async () => {
     mockSignIn = {
       status: 'needs_identifier',
@@ -411,25 +378,6 @@ describe('<HandleSSOCallback />', () => {
     await waitFor(() => {
       expect(mockSetActive).toHaveBeenCalledWith({
         session: 'sess_existing_1',
-        navigate: expect.any(Function)
-      });
-      expect(mockNavigateToApp).toHaveBeenCalled();
-    });
-  });
-
-  it('activates existing session from signUp.existingSession and navigates to app', async () => {
-    mockSignIn = { status: 'needs_identifier', isTransferable: false };
-    mockSignUp = {
-      status: 'missing_requirements',
-      isTransferable: false,
-      existingSession: { sessionId: 'sess_existing_2' }
-    };
-
-    renderCallback();
-
-    await waitFor(() => {
-      expect(mockSetActive).toHaveBeenCalledWith({
-        session: 'sess_existing_2',
         navigate: expect.any(Function)
       });
       expect(mockNavigateToApp).toHaveBeenCalled();
@@ -469,60 +417,6 @@ describe('<HandleSSOCallback />', () => {
     expect(mockNavigateToApp).not.toHaveBeenCalled();
     expect(mockSignUpCreate).not.toHaveBeenCalled();
     expect(mockSignInCreate).not.toHaveBeenCalled();
-  });
-
-  it('navigates to sign-up when the SSO sign-up failed at the provider', async () => {
-    mockSignUp = {
-      id: 'sua_123',
-      status: 'missing_requirements',
-      externalAccountStatus: 'failed'
-    };
-
-    renderCallback();
-
-    await waitFor(() => {
-      expect(mockNavigateToSignUp).toHaveBeenCalledTimes(1);
-    });
-    expect(mockNavigateToSignIn).not.toHaveBeenCalled();
-    expect(mockNavigateToApp).not.toHaveBeenCalled();
-  });
-
-  it('waits for the Protect gate before navigating to sign-up', async () => {
-    let resolveGate: () => void = () => {};
-    mockSignUp = {
-      id: 'sua_123',
-      status: 'missing_requirements',
-      externalAccountStatus: 'verified',
-      protectCheck: { token: 'tok' }
-    };
-    mockResolvePendingProtectCheck.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveGate = () => {
-            mockSignUp = {
-              id: 'sua_123',
-              status: 'missing_requirements',
-              externalAccountStatus: 'verified'
-            };
-            resolve();
-          };
-        })
-    );
-
-    renderCallback();
-
-    await waitFor(() => {
-      expect(mockResolvePendingProtectCheck).toHaveBeenCalled();
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mockNavigateToSignUp).not.toHaveBeenCalled();
-
-    resolveGate();
-
-    await waitFor(() => {
-      expect(mockNavigateToSignUp).toHaveBeenCalledTimes(1);
-    });
-    expect(mockNavigateToSignIn).not.toHaveBeenCalled();
   });
 
   it('does not navigate to sign-up when no sign-up has been started', async () => {

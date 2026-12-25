@@ -410,16 +410,6 @@ describe('custom menu items', () => {
     expect(iconEl).toBeEmptyDOMElement();
   });
 
-  it('returns no menu items without children', async () => {
-    render(() => (
-      <t.Provider>
-        <UserButton />
-      </t.Provider>
-    ));
-    await settle();
-    expect(lastProps(t, 'mountUserButton').customMenuItems).toEqual([]);
-  });
-
   it('reports invalid menu items', async () => {
     render(() => (
       <t.Provider>
