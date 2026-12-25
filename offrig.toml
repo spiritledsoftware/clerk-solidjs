@@ -1,0 +1,20 @@
+[env]
+setup = """
+mise use -g node@20 pnpm@9.4.0
+mise reshim
+"""
+
+[deps]
+lockfiles = ["pnpm-lock.yaml", "pnpm-workspace.yaml"]
+command = "CI=1 pnpm install --frozen-lockfile"
+
+[sync]
+remote_only = ["dist", ".turbo"]
+
+[resources]
+cpu = 4
+memory_mib = 8192
+disk_mib = 10240
+
+[run.env]
+CI = "1"
