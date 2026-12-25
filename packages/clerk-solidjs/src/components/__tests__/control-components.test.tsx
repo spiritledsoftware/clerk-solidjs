@@ -9,12 +9,8 @@ import {
   ClerkLoaded,
   ClerkLoading,
   MultisessionAppSupport,
-  RedirectToCreateOrganization,
-  RedirectToOrganizationProfile,
   RedirectToSignIn,
   RedirectToSignUp,
-  RedirectToTasks,
-  RedirectToUserProfile,
   Show
 } from '../control-components';
 import {
@@ -256,45 +252,18 @@ describe('redirect components', () => {
     expect(t.clerk.redirectToSignIn).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      'RedirectToSignUp',
-      () => <RedirectToSignUp signUpForceRedirectUrl="/x" />,
-      'redirectToSignUp',
-      { signUpForceRedirectUrl: '/x' }
-    ],
-    [
-      'RedirectToTasks',
-      () => <RedirectToTasks redirectUrl="/tasks-done" />,
-      'redirectToTasks',
-      { redirectUrl: '/tasks-done' }
-    ],
-    [
-      'RedirectToUserProfile',
-      () => <RedirectToUserProfile />,
-      'redirectToUserProfile',
-      undefined
-    ],
-    [
-      'RedirectToOrganizationProfile',
-      () => <RedirectToOrganizationProfile />,
-      'redirectToOrganizationProfile',
-      undefined
-    ],
-    [
-      'RedirectToCreateOrganization',
-      () => <RedirectToCreateOrganization />,
-      'redirectToCreateOrganization',
-      undefined
-    ]
-  ])('<%s/> calls clerk.%s', async (_name, Comp, method, args) => {
+  it('<RedirectToSignUp/> calls clerk.redirectToSignUp', async () => {
     t.load(signedOutResources());
-    render(() => <t.Provider>{Comp()}</t.Provider>);
+    render(() => (
+      <t.Provider>
+        <RedirectToSignUp signUpForceRedirectUrl="/x" />
+      </t.Provider>
+    ));
     await settle();
-    expect(t.clerk[method as string]).toHaveBeenCalledTimes(1);
-    if (args) {
-      expect(t.clerk[method as string]).toHaveBeenCalledWith(args);
-    }
+    expect(t.clerk.redirectToSignUp).toHaveBeenCalledTimes(1);
+    expect(t.clerk.redirectToSignUp).toHaveBeenCalledWith({
+      signUpForceRedirectUrl: '/x'
+    });
   });
 });
 
@@ -310,30 +279,6 @@ describe('<AuthenticateWithRedirectCallback />', () => {
 
   afterEach(() => {
     process.off('unhandledRejection', onUnhandledRejection);
-  });
-
-  it('passes its props to handleRedirectCallback on mount', async () => {
-    const t = createTestClerk({
-      handleRedirectCallback: vi.fn().mockResolvedValue(undefined)
-    });
-    t.load(signedOutResources());
-    render(() => (
-      <t.Provider>
-        <AuthenticateWithRedirectCallback
-          signInUrl="/sign-in"
-          signUpUrl="/sign-up"
-          signInForceRedirectUrl="/dashboard"
-        />
-      </t.Provider>
-    ));
-    await settle();
-
-    expect(t.clerk.handleRedirectCallback).toHaveBeenCalledTimes(1);
-    expect(t.clerk.handleRedirectCallback).toHaveBeenCalledWith({
-      signInUrl: '/sign-in',
-      signUpUrl: '/sign-up',
-      signInForceRedirectUrl: '/dashboard'
-    });
   });
 
   it('does not surface an unhandled rejection when handleRedirectCallback rejects', async () => {

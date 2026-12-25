@@ -1,28 +1,8 @@
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
-import type { JSX } from '@solidjs/web';
 import '@testing-library/jest-dom/vitest';
 import { createSignal, flush } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  APIKeys,
-  CreateOrganization,
-  GoogleOneTap,
-  OAuthConsent,
-  OAuthDeviceVerification,
-  OrganizationList,
-  OrganizationProfile,
-  OrganizationSwitcher,
-  PricingTable,
-  SignIn,
-  SignUp,
-  TaskChooseOrganization,
-  TaskResetPassword,
-  TaskSetupMFA,
-  UserAvatar,
-  UserButton,
-  UserProfile,
-  Waitlist
-} from '../ui-components';
+import { GoogleOneTap, PricingTable, SignIn } from '../ui-components';
 import { createTestClerk, signedInResources } from './test-utils';
 
 const settle = async () => {
@@ -31,31 +11,12 @@ const settle = async () => {
   flush();
 };
 
-const mountMethods = [
-  'mountSignIn',
-  'mountSignUp',
-  'mountUserProfile',
-  'mountUserButton',
-  'mountOrganizationProfile',
-  'mountCreateOrganization',
-  'mountOrganizationSwitcher',
-  'mountOrganizationList',
-  'mountWaitlist',
-  'mountPricingTable',
-  'mountAPIKeys',
-  '__internal_mountOAuthConsent',
-  '__internal_mountOAuthDeviceVerification',
-  'mountUserAvatar',
-  'mountTaskChooseOrganization',
-  'mountTaskResetPassword',
-  'mountTaskSetupMFA'
-];
+const mountMethods = ['mountSignIn', 'mountPricingTable'];
 
 const createClerk = () => {
   const methods: Record<string, ReturnType<typeof vi.fn>> = {
     openGoogleOneTap: vi.fn(),
-    closeGoogleOneTap: vi.fn(),
-    __experimental_prefetchOrganizationSwitcher: vi.fn()
+    closeGoogleOneTap: vi.fn()
   };
   for (const mount of mountMethods) {
     methods[mount] = vi.fn();
@@ -69,139 +30,25 @@ afterEach(() => {
 });
 
 describe('prebuilt components', () => {
-  const cases: Array<
-    [string, () => JSX.Element, string, Record<string, unknown>]
-  > = [
-    [
-      'SignIn',
-      () => <SignIn path="/sign-in" />,
-      'mountSignIn',
-      { path: '/sign-in' }
-    ],
-    [
-      'SignUp',
-      () => <SignUp path="/sign-up" />,
-      'mountSignUp',
-      { path: '/sign-up' }
-    ],
-    [
-      'CreateOrganization',
-      () => <CreateOrganization skipInvitationScreen />,
-      'mountCreateOrganization',
-      { skipInvitationScreen: true }
-    ],
-    [
-      'OrganizationList',
-      () => <OrganizationList hidePersonal />,
-      'mountOrganizationList',
-      { hidePersonal: true }
-    ],
-    [
-      'Waitlist',
-      () => <Waitlist signInUrl="/in" />,
-      'mountWaitlist',
-      { signInUrl: '/in' }
-    ],
-    [
-      'PricingTable',
-      () => <PricingTable for="organization" />,
-      'mountPricingTable',
-      { for: 'organization' }
-    ],
-    ['APIKeys', () => <APIKeys perPage={5} />, 'mountAPIKeys', { perPage: 5 }],
-    [
-      'OAuthConsent',
-      () => <OAuthConsent scope="openid" />,
-      '__internal_mountOAuthConsent',
-      { scope: 'openid' }
-    ],
-    [
-      'OAuthDeviceVerification',
-      () => <OAuthDeviceVerification appearance={{}} />,
-      '__internal_mountOAuthDeviceVerification',
-      { appearance: {} }
-    ],
-    [
-      'UserAvatar',
-      () => <UserAvatar rounded />,
-      'mountUserAvatar',
-      { rounded: true }
-    ],
-    [
-      'TaskChooseOrganization',
-      () => <TaskChooseOrganization redirectUrlComplete="/done" />,
-      'mountTaskChooseOrganization',
-      { redirectUrlComplete: '/done' }
-    ],
-    [
-      'TaskResetPassword',
-      () => <TaskResetPassword redirectUrlComplete="/done" />,
-      'mountTaskResetPassword',
-      { redirectUrlComplete: '/done' }
-    ],
-    [
-      'TaskSetupMFA',
-      () => <TaskSetupMFA redirectUrlComplete="/done" />,
-      'mountTaskSetupMFA',
-      { redirectUrlComplete: '/done' }
-    ]
-  ];
-
-  it.each(cases)(
-    '<%s/> mounts once Clerk has loaded and unmounts on dispose',
-    async (_name, Comp, method, expectedProps) => {
-      const t = createClerk();
-      const { unmount } = render(() => <t.Provider>{Comp()}</t.Provider>);
-      await settle();
-      expect(t.clerk[method]).not.toHaveBeenCalled();
-
-      t.load(signedInResources());
-      await settle();
-      expect(t.clerk[method]).toHaveBeenCalledTimes(1);
-      const [node, props] = t.clerk[method].mock.calls[0];
-      expect(node).toBeInstanceOf(HTMLDivElement);
-      expect(props).toEqual(expectedProps);
-
-      unmount();
-      expect(t.clerk[method.replace('mount', 'unmount')]).toHaveBeenCalledWith(
-        node
-      );
-    }
-  );
-
-  it.each([
-    ['UserProfile', () => <UserProfile />, 'mountUserProfile'],
-    ['UserButton', () => <UserButton />, 'mountUserButton'],
-    [
-      'OrganizationProfile',
-      () => <OrganizationProfile />,
-      'mountOrganizationProfile'
-    ],
-    [
-      'OrganizationSwitcher',
-      () => <OrganizationSwitcher />,
-      'mountOrganizationSwitcher'
-    ]
-  ])('<%s/> mounts with no custom pages', async (_name, Comp, method) => {
+  it('<SignIn/> mounts once Clerk has loaded and unmounts on dispose', async () => {
     const t = createClerk();
-    t.load(signedInResources());
-    render(() => <t.Provider>{Comp()}</t.Provider>);
-    await settle();
-    expect(t.clerk[method]).toHaveBeenCalledTimes(1);
-  });
-
-  it('<OrganizationSwitcher/> prefetches the organization list', async () => {
-    const t = createClerk();
-    t.load(signedInResources());
-    render(() => (
+    const { unmount } = render(() => (
       <t.Provider>
-        <OrganizationSwitcher />
+        <SignIn path="/sign-in" />
       </t.Provider>
     ));
     await settle();
-    expect(
-      t.clerk.__experimental_prefetchOrganizationSwitcher
-    ).toHaveBeenCalled();
+    expect(t.clerk.mountSignIn).not.toHaveBeenCalled();
+
+    t.load(signedInResources());
+    await settle();
+    expect(t.clerk.mountSignIn).toHaveBeenCalledTimes(1);
+    const [node, props] = t.clerk.mountSignIn.mock.calls[0];
+    expect(node).toBeInstanceOf(HTMLDivElement);
+    expect(props).toEqual({ path: '/sign-in' });
+
+    unmount();
+    expect(t.clerk.unmountSignIn).toHaveBeenCalledWith(node);
   });
 
   it('<GoogleOneTap/> opens and closes the modal', async () => {

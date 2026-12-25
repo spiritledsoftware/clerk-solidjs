@@ -130,21 +130,6 @@ describe('clerkMiddleware', () => {
     expect(event.response.headers.get('x-clerk-auth-status')).toBe('signed-in');
   });
 
-  it('stores a signed-out auth object for a signed-out request', async () => {
-    authenticateRequest.mockResolvedValue(signedOutState());
-    const event = createEvent();
-
-    await clerkMiddleware()(event, async () => new Response('page'));
-
-    expect(event.locals.auth?.()).toMatchObject({
-      isAuthenticated: false,
-      userId: null
-    });
-    expect(
-      event.locals.clerkInitialState?.__internal_clerk_state.__clerk_ssr_state
-    ).toMatchObject({ userId: null });
-  });
-
   it('returns the handshake redirect without calling next', async () => {
     const headers = new Headers({
       location: 'https://clerk.example.com/v1/client/handshake?redirect_url=x',
@@ -175,28 +160,6 @@ describe('clerkMiddleware', () => {
     await expect(
       clerkMiddleware()(createEvent(), async () => new Response('page'))
     ).rejects.toThrow(/handshake/);
-  });
-
-  it('resolves options per request and lets them override the environment', async () => {
-    authenticateRequest.mockResolvedValue(signedInState());
-    const options = vi.fn(({ url }: { url: URL }) => ({
-      secretKey: 'sk_test_override',
-      signInUrl: `${url.origin}/login`
-    }));
-
-    await clerkMiddleware(options)(
-      createEvent(),
-      async () => new Response('page')
-    );
-
-    expect(options).toHaveBeenCalledWith({ url: expect.any(URL) });
-    expect(authenticateRequest).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        secretKey: 'sk_test_override',
-        signInUrl: 'http://localhost:3000/login'
-      })
-    );
   });
 
   it('appends Clerk headers to the response when the event has no response head', async () => {

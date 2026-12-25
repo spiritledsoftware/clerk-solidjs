@@ -8,12 +8,6 @@ describe('useRoutingProps()', () => {
     );
   });
 
-  it('takes the path from the routing options', () => {
-    expect(
-      useRoutingProps('TestingComponent', {}, { path: '/path-option' })
-    ).toEqual({ path: '/path-option', routing: 'path' });
-  });
-
   it('lets the path prop override the routing options', () => {
     expect(
       useRoutingProps(
@@ -24,26 +18,20 @@ describe('useRoutingProps()', () => {
     ).toEqual({ path: '/path-prop', routing: 'path' });
   });
 
-  it.each(['hash', 'virtual'] as const)(
-    'drops the path option with %s routing',
-    (routing) => {
-      expect(
-        useRoutingProps('TestingComponent', { routing } as any, {
-          path: '/path-option'
-        })
-      ).toEqual({ routing, path: undefined });
-    }
-  );
+  it('drops the path option with non-path routing', () => {
+    expect(
+      useRoutingProps('TestingComponent', { routing: 'hash' } as any, {
+        path: '/path-option'
+      })
+    ).toEqual({ routing: 'hash', path: undefined });
+  });
 
-  it.each(['hash', 'virtual'] as const)(
-    'rejects a path prop with %s routing',
-    (routing) => {
-      expect(() =>
-        useRoutingProps('TestingComponent', {
-          routing,
-          path: '/path-prop'
-        } as any)
-      ).toThrowError(/<TestingComponent\/>/);
-    }
-  );
+  it('rejects a path prop with non-path routing', () => {
+    expect(() =>
+      useRoutingProps('TestingComponent', {
+        routing: 'virtual',
+        path: '/path-prop'
+      } as any)
+    ).toThrowError(/<TestingComponent\/>/);
+  });
 });

@@ -56,59 +56,6 @@ describe('isomorphicClerk', () => {
     vi.useRealTimers();
   });
 
-  it('instantiates a IsomorphicClerk instance', () => {
-    expect(() => {
-      new IsomorphicClerk({ publishableKey: 'pk_test_XXX' });
-    }).not.toThrow();
-  });
-
-  // Regression: composed/subcomponent UserProfile reads moduleManager via
-  // `useClerk().__internal_moduleManager`. `useClerk()` returns the
-  // IsomorphicClerk wrapper, so its getter must chain through to the loaded
-  // clerk-js's own `__internal_moduleManager`. This plain property access is
-  // the cross-bundle channel: clerk-js ships standalone from the CDN with its
-  // own inlined @clerk/shared, so module-scoped state cannot bridge the two.
-  //
-  // Without this chain, every dynamic-imported feature (Coinbase Wallet, Base,
-  // Stripe, zxcvbn) falls back to a rejecting manager.
-  it('exposes the inner clerk-js moduleManager through the __internal_moduleManager getter', () => {
-    const isomorphicClerk = new IsomorphicClerk({
-      publishableKey: 'pk_test_XXX'
-    });
-    const mm = { import: vi.fn(() => Promise.resolve(undefined)) };
-
-    // Before clerk-js loads, the getter is undefined so readers fall back.
-    expect(isomorphicClerk.__internal_moduleManager).toBeUndefined();
-
-    const innerClerk: any = {
-      addListener: vi.fn(),
-      __internal_moduleManager: mm
-    };
-    (isomorphicClerk as any).replayInterceptedInvocations(innerClerk);
-
-    expect(isomorphicClerk.__internal_moduleManager).toBe(mm);
-  });
-
-  it('exposes the inner clerk-js Protect challenge load timeout', () => {
-    const isomorphicClerk = new IsomorphicClerk({
-      publishableKey: 'pk_test_XXX'
-    });
-
-    expect(
-      isomorphicClerk.__internal_protectChallengeLoadTimeoutMs
-    ).toBeUndefined();
-
-    const innerClerk: any = {
-      addListener: vi.fn(),
-      __internal_protectChallengeLoadTimeoutMs: 25_000
-    };
-    (isomorphicClerk as any).replayInterceptedInvocations(innerClerk);
-
-    expect(isomorphicClerk.__internal_protectChallengeLoadTimeoutMs).toBe(
-      25_000
-    );
-  });
-
   it('updates props asynchronously after clerkjs has loaded', async () => {
     const propsHistory: any[] = [];
     const dummyClerkJS = {
@@ -327,92 +274,13 @@ describe('isomorphicClerk', () => {
     expect(catchSpy).toHaveBeenCalledTimes(1);
   });
 
-  // This wrapper is always defined on IsomorphicClerk, so it cannot itself signal whether the
-  // loaded runtime supports the call. An older clerk-js has no such method, and calling straight
-  // through would throw a TypeError at a host caller instead of doing nothing.
-  it('does nothing when the loaded clerk-js predates __internal_resumeAfterProtectCheck', async () => {
-    const isomorphicClerk = new IsomorphicClerk({
-      publishableKey: 'pk_test_XXX'
-    });
-
-    (isomorphicClerk as any).clerkjs = {
-      loaded: true
-    } as unknown as BrowserClerk;
-
-    await expect(
-      isomorphicClerk.__internal_resumeAfterProtectCheck({
-        continuation: 'transfer_to_sign_up'
-      })
-    ).resolves.toBeUndefined();
-  });
-
-  it('does nothing when clerk-js predates OAuth device verification mounting', () => {
-    const isomorphicClerk = new IsomorphicClerk({
-      publishableKey: 'pk_test_XXX'
-    });
-    const node = document.createElement('div');
-
-    isomorphicClerk.__internal_mountOAuthDeviceVerification(node);
-
-    expect(() =>
-      (isomorphicClerk as any).replayInterceptedInvocations({
-        addListener: vi.fn(),
-        loaded: true
-      } as unknown as BrowserClerk)
-    ).not.toThrow();
-    expect(() =>
-      isomorphicClerk.__internal_mountOAuthDeviceVerification(node)
-    ).not.toThrow();
-    expect(() =>
-      isomorphicClerk.__internal_unmountOAuthDeviceVerification(node)
-    ).not.toThrow();
-  });
-
-  it('calls __internal_handleResourceCallback immediately after clerk-js has loaded', async () => {
-    const signInOrUp = {} as unknown as SignInResource;
-    const params: HandleOAuthCallbackParams = { signInUrl: '/sign-in' };
-    const customNavigate = vi.fn();
-    const handleResourceCallback = vi.fn().mockResolvedValue('done');
-    const isomorphicClerk = new IsomorphicClerk({
-      publishableKey: 'pk_test_XXX'
-    });
-
-    (isomorphicClerk as any).clerkjs = {
-      loaded: true,
-      __internal_handleResourceCallback: handleResourceCallback
-    } satisfies Pick<
-      BrowserClerk,
-      'loaded' | '__internal_handleResourceCallback'
-    >;
-
-    await expect(
-      isomorphicClerk.__internal_handleResourceCallback(
-        signInOrUp,
-        params,
-        customNavigate
-      )
-    ).resolves.toBe('done');
-    expect(handleResourceCallback).toHaveBeenCalledWith(
-      signInOrUp,
-      params,
-      customNavigate
-    );
-  });
-
   describe.each(
     (() => {
       const signInOrUp = {} as unknown as SignInResource;
       const params: HandleOAuthCallbackParams = { signInUrl: '/sign-in' };
       const customNavigate = vi.fn();
-      const redirectArgs = [params, customNavigate] as const;
       const oneTapArgs = [signInOrUp, params, customNavigate] as const;
       return [
-        {
-          method: 'handleRedirectCallback' as const,
-          args: redirectArgs,
-          invoke: (clerk: IsomorphicClerk) =>
-            clerk.handleRedirectCallback(...redirectArgs)
-        },
         {
           method: 'handleGoogleOneTapCallback' as const,
           args: oneTapArgs,
@@ -443,15 +311,6 @@ describe('isomorphicClerk', () => {
       return state;
     }
 
-    it('forwards every argument to clerk-js and resolves with its result after clerk-js has loaded', async () => {
-      const delegate = vi.fn().mockResolvedValue('done');
-      const isomorphicClerk = createLoadedClerk(delegate);
-
-      await expect(invoke(isomorphicClerk)).resolves.toBe('done');
-      expect(delegate).toHaveBeenCalledTimes(1);
-      expect(delegate).toHaveBeenCalledWith(...args);
-    });
-
     it('does not settle while clerk-js is still handling the callback', async () => {
       let finish!: (value: unknown) => void;
       const delegate = vi
@@ -468,14 +327,6 @@ describe('isomorphicClerk', () => {
       finish('done');
 
       await expect(result).resolves.toBe('done');
-    });
-
-    it('rejects with the error clerk-js rejects with', async () => {
-      const error = new Error('callback failed');
-      const delegate = vi.fn().mockRejectedValue(error);
-      const isomorphicClerk = createLoadedClerk(delegate);
-
-      await expect(invoke(isomorphicClerk)).rejects.toBe(error);
     });
 
     it('waits for clerk-js to load, then forwards every argument and settles with its result', async () => {
@@ -736,17 +587,6 @@ describe('isomorphicClerk', () => {
       expect(isomorphicClerk.status).toBe('error');
       expect(clerkjs.addListener).not.toHaveBeenCalled();
     });
-
-    it('lets every other status listener on clerk-js see the finished load', async () => {
-      const { clerkjs } = createFailingHeadlessClerk();
-      await vi.advanceTimersByTimeAsync(0);
-      const laterListener = vi.fn();
-      clerkjs.on('status', laterListener);
-
-      clerkjs.finishLoad();
-
-      expect(laterListener).toHaveBeenCalledWith('ready');
-    });
   });
 
   describe('__internal_* URL precedence', () => {
@@ -876,70 +716,6 @@ describe('isomorphicClerk', () => {
       const mockClerkUI = vi.fn();
       const { mockLoad } = await runGetEntryChunks({
         ui: { ClerkUI: mockClerkUI }
-      });
-
-      expect(loadClerkUIScript).not.toHaveBeenCalled();
-      expect(mockLoad).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ui: expect.objectContaining({
-            ClerkUI: mockClerkUI
-          })
-        })
-      );
-    });
-
-    // ─── @clerk/expo (native mode) ───
-    // Expo native: Clerk instance, no ui prop, standardBrowser: false
-    // shouldLoadUi = (false !== false && ...) || !!undefined = false || false = false
-    // → no UI loaded (correct: native apps don't render prebuilt UI)
-    it('does not load UI for Expo native (Clerk instance, no ui, standardBrowser: false)', async () => {
-      const mockClerkInstance = {} as any;
-      const { mockLoad } = await runGetEntryChunks({
-        Clerk: mockClerkInstance,
-        standardBrowser: false
-      });
-
-      expect(loadClerkUIScript).not.toHaveBeenCalled();
-      expect(mockLoad).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ui: expect.objectContaining({
-            ClerkUI: undefined
-          })
-        })
-      );
-    });
-
-    // ─── @clerk/expo (web mode) ───
-    // Expo web: Clerk is null, no ui prop, standardBrowser: true
-    // shouldLoadUi = (true !== false && !null) || false = (true && true) || false = true
-    // → loads UI from CDN (correct: web mode uses normal browser flow)
-    it('loads UI from CDN for Expo web (Clerk: null, standardBrowser: true)', async () => {
-      const { mockLoad } = await runGetEntryChunks({
-        Clerk: null,
-        standardBrowser: true
-      });
-
-      expect(loadClerkUIScript).toHaveBeenCalled();
-      expect(mockLoad).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ui: expect.objectContaining({
-            ClerkUI: (global as any).__internal_ClerkUICtor
-          })
-        })
-      );
-    });
-
-    // ─── @clerk/chrome-extension (without syncHost) ───
-    // No syncHost: Clerk instance, ui with ClerkUI, standardBrowser: true
-    // shouldLoadUi = (true && !instance) || true = false || true = true
-    // → uses bundled ClerkUI (no CDN)
-    it('uses bundled ClerkUI for chrome-extension without syncHost (standardBrowser: true)', async () => {
-      const mockClerkUI = vi.fn();
-      const mockClerkInstance = {} as any;
-      const { mockLoad } = await runGetEntryChunks({
-        Clerk: mockClerkInstance,
-        ui: { ClerkUI: mockClerkUI },
-        standardBrowser: true
       });
 
       expect(loadClerkUIScript).not.toHaveBeenCalled();

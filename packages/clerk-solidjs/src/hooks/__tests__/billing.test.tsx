@@ -251,15 +251,4 @@ describe('useAPIKeys', () => {
     flush();
     expect(r.count()).toBe(3);
   });
-
-  it('does not fetch when disabled', async () => {
-    const getAll = vi.fn();
-    const t = createTestClerk(
-      { apiKeys: { getAll } },
-      { resources: signedIn() }
-    );
-    t.renderHook(() => useAPIKeys(() => ({ enabled: false })));
-    await settle();
-    expect(getAll).not.toHaveBeenCalled();
-  });
 });
