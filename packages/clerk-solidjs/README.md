@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/spirit-led-software/clerk-solidjs/master/assets/images/icon.svg" alt="clerk-solidjs">
+<img src="https://raw.githubusercontent.com/spiritledsoftware/clerk-solidjs/master/assets/images/icon.svg" alt="clerk-solidjs">
 
 ---
 
@@ -16,14 +16,14 @@ _This is an unofficial community-led port of the [Clerk React SDK](https://www.n
 
 ### Maintained on GitHub
 
-[![GitHub stars](https://img.shields.io/github/stars/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/stargazers)
-[![GitHub watchers](https://img.shields.io/github/watchers/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/watchers)
-[![GitHub license](https://img.shields.io/github/license/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/blob/master/LICENSE)
-[![GitHub forks](https://img.shields.io/github/forks/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/forks)
-[![GitHub issues](https://img.shields.io/github/issues/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/issues)
-[![GitHub pull requests](https://img.shields.io/github/issues-pr/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/pulls)
-[![GitHub contributors](https://img.shields.io/github/contributors/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spirit-led-software/clerk-solidjs/graphs/contributors)
-![GitHub last commit](https://img.shields.io/github/last-commit/spirit-led-software/clerk-solidjs.svg?style=for-the-badge)
+[![GitHub stars](https://img.shields.io/github/stars/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/stargazers)
+[![GitHub watchers](https://img.shields.io/github/watchers/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/watchers)
+[![GitHub license](https://img.shields.io/github/license/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/blob/master/LICENSE)
+[![GitHub forks](https://img.shields.io/github/forks/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/forks)
+[![GitHub issues](https://img.shields.io/github/issues/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/issues)
+[![GitHub pull requests](https://img.shields.io/github/issues-pr/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/pulls)
+[![GitHub contributors](https://img.shields.io/github/contributors/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)](https://github.com/spiritledsoftware/clerk-solidjs/graphs/contributors)
+![GitHub last commit](https://img.shields.io/github/last-commit/spiritledsoftware/clerk-solidjs.svg?style=for-the-badge)
 
 [![pnpm](https://img.shields.io/badge/maintained%20with-pnpm-yellow.svg?style=for-the-badge&logo=pnpm)](https://pnpm.io/)
 [![turborepo](https://img.shields.io/badge/built%20with-turborepo-cc00ff.svg?style=for-the-badge&logo=turborepo)](https://turborepo.org/)
@@ -47,7 +47,7 @@ Clerk is the easiest way to add authentication and user management to your appli
 &#10004; Billing components and hooks under `clerk-solidjs/experimental`  
 &#10004; Server rendering with Solid 2 start mode: [middleware](#middleware), [`auth()`](#the-auth-helper), and SSR auth state
 
-\* Hooks return accessors, and hooks that take parameters take an accessor so they stay reactive:
+\* Hooks return accessors. Hooks whose options should stay reactive accept an accessor (like `useOrganizationList`), while plain options are passed directly (like `useAuth({ treatPendingAsSignedOut })`):
 
 ```ts
 const { isSignedIn, userId } = useAuth();
@@ -260,12 +260,11 @@ v3 is a major release:
 
 You can get in touch in any of the following ways:
 
-- Create a [GitHub Issue](https://github.com/spirit-led-software/clerk-solidjs/issues)
-- Create a [GitHub Discussion](https://github.com/spirit-led-software/clerk-solidjs/discussions)
+- Create a [GitHub Issue](https://github.com/spiritledsoftware/clerk-solidjs/issues)
 
 ## Contributing
 
-We're open to all community contributions! If you'd like to contribute in any way, please read [our contribution guidelines](https://github.com/spirit-led-software/clerk-solidjs/blob/master/docs/CONTRIBUTING.md).
+We're open to all community contributions! If you'd like to contribute in any way, please read [our contribution guidelines](https://github.com/spiritledsoftware/clerk-solidjs/blob/master/docs/CONTRIBUTING.md).
 
 ## Security
 
@@ -273,10 +272,10 @@ We're open to all community contributions! If you'd like to contribute in any wa
 
 `clerk-solidjs` is provided **"as is"** without any **warranty**. Use at your own risk.
 
-_For more information and to report security issues, please refer to our [security documentation](https://github.com/spirit-led-software/clerk-solidjs/blob/master/docs/SECURITY.md)._
+_For more information and to report security issues, please refer to our [security documentation](https://github.com/spiritledsoftware/clerk-solidjs/blob/master/docs/SECURITY.md)._
 
 ## License
 
 This project is licensed under the **MIT license**.
 
-See [LICENSE](https://github.com/spirit-led-software/clerk-solidjs/blob/master/LICENSE) for more information.
+See [LICENSE](https://github.com/spiritledsoftware/clerk-solidjs/blob/master/LICENSE) for more information.
