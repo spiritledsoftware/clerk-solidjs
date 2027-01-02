@@ -73,5 +73,3 @@ export const loadOptions = (
     signUpUrl
   };
 };
-
-export type LoadedOptions = ReturnType<typeof loadOptions>;
