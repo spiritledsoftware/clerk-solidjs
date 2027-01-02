@@ -467,6 +467,7 @@ describe('__experimental_asProvider', () => {
     expect(t.clerk.mountUserButton).toHaveBeenCalledTimes(1);
     const [node, props] = t.clerk.mountUserButton.mock.calls[0];
     expect(container.querySelector('.wrapper')?.contains(node)).toBe(true);
+    expect(node).toHaveAttribute('data-clerk-component', 'UserButton');
     expect(props).toEqual(
       expect.objectContaining({
         showName: true,

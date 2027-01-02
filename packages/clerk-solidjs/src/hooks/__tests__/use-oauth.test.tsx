@@ -1,3 +1,4 @@
+import { ClerkRuntimeError } from '@clerk/shared/error';
 import type {
   OAuthDeviceVerificationInfo,
   OAuthDeviceVerificationResult
@@ -122,6 +123,68 @@ describe('useOAuthDeviceVerification', () => {
     expect(r.isLoading()).toBe(false);
     expect(r.data()).toBeUndefined();
     expect(r.error()).toBeNull();
+  });
+
+  it('reset clears pendingSubmit so a subsequent decision runs and ignores the stale in-flight submit', async () => {
+    const deniedResult = {
+      object: 'oauth_device_verification',
+      status: 'denied'
+    } as OAuthDeviceVerificationResult;
+    const first = deferred<OAuthDeviceVerificationResult>();
+    const second = deferred<OAuthDeviceVerificationResult>();
+    submitDeviceVerification
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    const r = setup().renderHook(() => useOAuthDeviceVerification());
+
+    const req1 = r.approve({ userCode: 'BCDF-GHJK' });
+    r.reset();
+    flush();
+    expect(r.isSubmitting()).toBe(false);
+
+    const req2 = r.deny({ userCode: 'BCDF-GHJK' });
+    flush();
+    expect(r.isSubmitting()).toBe(true);
+    expect(submitDeviceVerification).toHaveBeenCalledTimes(2);
+
+    first.resolve(approvedResult);
+    await req1;
+    flush();
+    expect(r.result()).toBeUndefined();
+    expect(r.isSubmitting()).toBe(true);
+
+    second.resolve(deniedResult);
+    await req2;
+    flush();
+    expect(r.result()).toEqual(deniedResult);
+    expect(r.isSubmitting()).toBe(false);
+  });
+
+  it('reset does not coalesce a repeated decision onto a stale in-flight submit and ignores stale rejections', async () => {
+    const first = deferred<OAuthDeviceVerificationResult>();
+    const second = deferred<OAuthDeviceVerificationResult>();
+    submitDeviceVerification
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    const r = setup().renderHook(() => useOAuthDeviceVerification());
+
+    const req1 = r.approve({ userCode: 'BCDF-GHJK' });
+    r.reset();
+
+    const req2 = r.approve({ userCode: 'BCDF-GHJK' });
+    expect(req2).not.toBe(req1);
+
+    first.reject(new ClerkRuntimeError('stale failure', { code: 'stale' }));
+    await expect(req1).rejects.toMatchObject({ code: 'stale' });
+    flush();
+    expect(r.error()).toBeNull();
+    expect(r.isSubmitting()).toBe(true);
+
+    second.resolve(approvedResult);
+    await req2;
+    flush();
+    expect(r.result()).toEqual(approvedResult);
+    expect(r.isSubmitting()).toBe(false);
   });
 });
 
