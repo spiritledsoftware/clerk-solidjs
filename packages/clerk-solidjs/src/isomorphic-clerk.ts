@@ -14,11 +14,9 @@ import type {
   __internal_AttemptToEnableEnvironmentSettingResult,
   __internal_CheckoutProps,
   __internal_EnableOrganizationsPromptProps,
-  __internal_OAuthConsentProps,
   __internal_PlanDetailsProps,
   __internal_SubscriptionDetailsProps,
   __internal_UserVerificationModalProps,
-  __internal_UserVerificationProps,
   APIKeysNamespace,
   APIKeysProps,
   AuthenticateWithBaseParams,
@@ -145,106 +143,160 @@ type IsomorphicLoadedClerk = Without<
   oauthApplication: OAuthApplicationNamespace | undefined;
 };
 
+type ClerkJS = BrowserClerk | HeadlessBrowserClerk;
+
+type PreopenMethods = {
+  open: keyof ClerkJS;
+  close: keyof ClerkJS;
+  /** Defaults to opening unless the buffered value is `null`. */
+  shouldOpen?: (value: unknown) => boolean;
+};
+
+// Insertion order is the replay order when clerk-js finishes loading.
+const PREOPEN_METHODS = {
+  signIn: { open: 'openSignIn', close: 'closeSignIn' },
+  checkout: {
+    open: '__internal_openCheckout',
+    close: '__internal_closeCheckout'
+  },
+  planDetails: {
+    open: '__internal_openPlanDetails',
+    close: '__internal_closePlanDetails'
+  },
+  subscriptionDetails: {
+    open: '__internal_openSubscriptionDetails',
+    close: '__internal_closeSubscriptionDetails'
+  },
+  signUp: { open: 'openSignUp', close: 'closeSignUp' },
+  userProfile: { open: 'openUserProfile', close: 'closeUserProfile' },
+  userVerification: {
+    open: '__internal_openReverification',
+    close: '__internal_closeReverification'
+  },
+  oneTap: { open: 'openGoogleOneTap', close: 'closeGoogleOneTap' },
+  organizationProfile: {
+    open: 'openOrganizationProfile',
+    close: 'closeOrganizationProfile'
+  },
+  inviteMembers: {
+    open: 'openInviteMembers',
+    close: 'closeInviteMembers'
+  },
+  createOrganization: {
+    open: 'openCreateOrganization',
+    close: 'closeCreateOrganization'
+  },
+  waitlist: { open: 'openWaitlist', close: 'closeWaitlist' },
+  enableOrganizationsPrompt: {
+    open: '__internal_openEnableOrganizationsPrompt',
+    close: '__internal_closeEnableOrganizationsPrompt',
+    shouldOpen: Boolean
+  }
+} satisfies Record<string, PreopenMethods>;
+
+type PreopenKey = keyof typeof PREOPEN_METHODS;
+
+const createPreopenState = () =>
+  Object.fromEntries(
+    Object.keys(PREOPEN_METHODS).map((key) => [key, null])
+  ) as Record<PreopenKey, unknown>;
+
+type PremountMethods = {
+  mount: keyof ClerkJS;
+  unmount: keyof ClerkJS;
+  /** Older clerk-js may lack these methods; skip the call when missing. */
+  requiresMethod?: boolean;
+  /** Always drop the queued node on unmount, even after clerk-js loaded. */
+  dequeueOnUnmount?: boolean;
+  /** Components without a replay step in `replayInterceptedInvocations`. */
+  skipReplay?: boolean;
+};
+
+// Insertion order is the replay order when clerk-js finishes loading.
+const PREMOUNT_METHODS = {
+  signIn: { mount: 'mountSignIn', unmount: 'unmountSignIn' },
+  signUp: { mount: 'mountSignUp', unmount: 'unmountSignUp' },
+  userProfile: { mount: 'mountUserProfile', unmount: 'unmountUserProfile' },
+  userAvatar: { mount: 'mountUserAvatar', unmount: 'unmountUserAvatar' },
+  userButton: { mount: 'mountUserButton', unmount: 'unmountUserButton' },
+  organizationList: {
+    mount: 'mountOrganizationList',
+    unmount: 'unmountOrganizationList'
+  },
+  waitlist: { mount: 'mountWaitlist', unmount: 'unmountWaitlist' },
+  pricingTable: {
+    mount: 'mountPricingTable',
+    unmount: 'unmountPricingTable'
+  },
+  apiKeys: { mount: 'mountAPIKeys', unmount: 'unmountAPIKeys' },
+  configureSSO: {
+    mount: '__internal_mountConfigureSSO',
+    unmount: '__internal_unmountConfigureSSO'
+  },
+  configureDirectorySync: {
+    mount: '__internal_mountConfigureDirectorySync',
+    unmount: '__internal_unmountConfigureDirectorySync',
+    requiresMethod: true,
+    dequeueOnUnmount: true
+  },
+  oauthConsent: {
+    mount: '__internal_mountOAuthConsent',
+    unmount: '__internal_unmountOAuthConsent'
+  },
+  oauthDeviceVerification: {
+    mount: '__internal_mountOAuthDeviceVerification',
+    unmount: '__internal_unmountOAuthDeviceVerification',
+    requiresMethod: true,
+    dequeueOnUnmount: true
+  },
+  taskChooseOrganization: {
+    mount: 'mountTaskChooseOrganization',
+    unmount: 'unmountTaskChooseOrganization'
+  },
+  taskResetPassword: {
+    mount: 'mountTaskResetPassword',
+    unmount: 'unmountTaskResetPassword'
+  },
+  taskSetupMFA: { mount: 'mountTaskSetupMFA', unmount: 'unmountTaskSetupMFA' },
+  organizationProfile: {
+    mount: 'mountOrganizationProfile',
+    unmount: 'unmountOrganizationProfile',
+    skipReplay: true
+  },
+  createOrganization: {
+    mount: 'mountCreateOrganization',
+    unmount: 'unmountCreateOrganization',
+    skipReplay: true
+  },
+  organizationSwitcher: {
+    mount: 'mountOrganizationSwitcher',
+    unmount: 'unmountOrganizationSwitcher',
+    skipReplay: true
+  }
+} satisfies Record<string, PremountMethods>;
+
+type PremountKey = keyof typeof PREMOUNT_METHODS;
+
+const createPremountNodes = () =>
+  Object.fromEntries(
+    Object.keys(PREMOUNT_METHODS).map((key) => [
+      key,
+      new Map<HTMLDivElement, any>()
+    ])
+  ) as Record<PremountKey, Map<HTMLDivElement, any>>;
+
 export class IsomorphicClerk implements IsomorphicLoadedClerk {
   private readonly mode: 'browser' | 'server';
   private readonly options: IsomorphicClerkOptions;
   private readonly Clerk: ClerkProp;
   private clerkjs: BrowserClerk | HeadlessBrowserClerk | null = null;
-  private preopenOneTap?: null | GoogleOneTapProps = null;
-  private preopenUserVerification?: null | __internal_UserVerificationProps =
-    null;
-  private preopenEnableOrganizationsPrompt?: null | __internal_EnableOrganizationsPromptProps =
-    null;
-  private preopenSignIn?: null | SignInProps = null;
-  private preopenCheckout?: null | __internal_CheckoutProps = null;
-  private preopenPlanDetails: null | __internal_PlanDetailsProps = null;
-  private preopenSubscriptionDetails: null | __internal_SubscriptionDetailsProps =
-    null;
-  private preopenSignUp?: null | SignUpProps = null;
-  private preopenUserProfile?: null | UserProfileProps = null;
-  private preopenOrganizationProfile?: null | OrganizationProfileProps = null;
-  private preopenInviteMembers?: null | InviteMembersModalProps = null;
-  private preopenCreateOrganization?: null | CreateOrganizationProps = null;
-  private preOpenWaitlist?: null | WaitlistProps = null;
-  private premountSignInNodes = new Map<
-    HTMLDivElement,
-    SignInProps | undefined
-  >();
-  private premountSignUpNodes = new Map<
-    HTMLDivElement,
-    SignUpProps | undefined
-  >();
-  private premountUserAvatarNodes = new Map<
-    HTMLDivElement,
-    UserAvatarProps | undefined
-  >();
-  private premountUserProfileNodes = new Map<
-    HTMLDivElement,
-    UserProfileProps | undefined
-  >();
-  private premountUserButtonNodes = new Map<
-    HTMLDivElement,
-    UserButtonProps | undefined
-  >();
-  private premountOrganizationProfileNodes = new Map<
-    HTMLDivElement,
-    OrganizationProfileProps | undefined
-  >();
-  private premountCreateOrganizationNodes = new Map<
-    HTMLDivElement,
-    CreateOrganizationProps | undefined
-  >();
-  private premountOrganizationSwitcherNodes = new Map<
-    HTMLDivElement,
-    OrganizationSwitcherProps | undefined
-  >();
-  private premountOrganizationListNodes = new Map<
-    HTMLDivElement,
-    OrganizationListProps | undefined
-  >();
+  // Buffered `open*` props until clerk-js loads; `null` means nothing is pending.
+  private preopen = createPreopenState();
+  // Buffered `mount*` nodes until clerk-js loads, keyed by component.
+  private premountNodes = createPremountNodes();
   private premountMethodCalls = new Map<
     MethodName<BrowserClerk>,
     MethodCallback
-  >();
-  private premountWaitlistNodes = new Map<
-    HTMLDivElement,
-    WaitlistProps | undefined
-  >();
-  private premountPricingTableNodes = new Map<
-    HTMLDivElement,
-    PricingTableProps | undefined
-  >();
-  private premountAPIKeysNodes = new Map<
-    HTMLDivElement,
-    APIKeysProps | undefined
-  >();
-  private premountConfigureSSONodes = new Map<
-    HTMLDivElement,
-    ConfigureSSOProps | undefined
-  >();
-  private premountConfigureDirectorySyncNodes = new Map<
-    HTMLDivElement,
-    ConfigureSSOProps | undefined
-  >();
-  private premountOAuthConsentNodes = new Map<
-    HTMLDivElement,
-    __internal_OAuthConsentProps | undefined
-  >();
-  private premountOAuthDeviceVerificationNodes = new Map<
-    HTMLDivElement,
-    OAuthDeviceVerificationProps | undefined
-  >();
-  private premountTaskChooseOrganizationNodes = new Map<
-    HTMLDivElement,
-    TaskChooseOrganizationProps | undefined
-  >();
-  private premountTaskResetPasswordNodes = new Map<
-    HTMLDivElement,
-    TaskResetPasswordProps | undefined
-  >();
-  private premountTaskSetupMFANodes = new Map<
-    HTMLDivElement,
-    TaskSetupMFAProps | undefined
   >();
   // A separate Map of `addListener` method calls to handle multiple listeners.
   private premountAddListenerCalls = new Map<
@@ -544,147 +596,97 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
   }
 
   setProtectAssertion = (assertion?: ProtectAssertion): void => {
-    const callback = () => this.clerkjs?.setProtectAssertion(assertion);
-    if (this.clerkjs && this.loaded) {
-      callback();
-    } else {
-      this.premountMethodCalls.set('setProtectAssertion', callback);
-    }
+    this.queueOrCall('setProtectAssertion', () =>
+      this.clerkjs?.setProtectAssertion(assertion)
+    );
   };
 
-  buildSignInUrl = (opts?: RedirectOptions): string | void => {
-    const callback = () => this.clerkjs?.buildSignInUrl(opts) || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildSignInUrl', callback);
-    }
-  };
+  buildSignInUrl = (opts?: RedirectOptions): string | void =>
+    this.queueOrCall(
+      'buildSignInUrl',
+      () => this.clerkjs?.buildSignInUrl(opts) || ''
+    );
 
-  buildSignUpUrl = (opts?: RedirectOptions): string | void => {
-    const callback = () => this.clerkjs?.buildSignUpUrl(opts) || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildSignUpUrl', callback);
-    }
-  };
+  buildSignUpUrl = (opts?: RedirectOptions): string | void =>
+    this.queueOrCall(
+      'buildSignUpUrl',
+      () => this.clerkjs?.buildSignUpUrl(opts) || ''
+    );
 
   buildAfterSignInUrl = (
     ...args: Parameters<Clerk['buildAfterSignInUrl']>
-  ): string | void => {
-    const callback = () => this.clerkjs?.buildAfterSignInUrl(...args) || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildAfterSignInUrl', callback);
-    }
-  };
+  ): string | void =>
+    this.queueOrCall(
+      'buildAfterSignInUrl',
+      () => this.clerkjs?.buildAfterSignInUrl(...args) || ''
+    );
 
   buildAfterSignUpUrl = (
     ...args: Parameters<Clerk['buildAfterSignUpUrl']>
-  ): string | void => {
-    const callback = () => this.clerkjs?.buildAfterSignUpUrl(...args) || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildAfterSignUpUrl', callback);
-    }
-  };
+  ): string | void =>
+    this.queueOrCall(
+      'buildAfterSignUpUrl',
+      () => this.clerkjs?.buildAfterSignUpUrl(...args) || ''
+    );
 
-  buildAfterSignOutUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildAfterSignOutUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildAfterSignOutUrl', callback);
-    }
-  };
+  buildAfterSignOutUrl = (): string | void =>
+    this.queueOrCall(
+      'buildAfterSignOutUrl',
+      () => this.clerkjs?.buildAfterSignOutUrl() || ''
+    );
 
-  buildNewSubscriptionRedirectUrl = (): string | void => {
-    const callback = () =>
-      this.clerkjs?.buildNewSubscriptionRedirectUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildNewSubscriptionRedirectUrl', callback);
-    }
-  };
+  buildNewSubscriptionRedirectUrl = (): string | void =>
+    this.queueOrCall(
+      'buildNewSubscriptionRedirectUrl',
+      () => this.clerkjs?.buildNewSubscriptionRedirectUrl() || ''
+    );
 
-  buildAfterMultiSessionSingleSignOutUrl = (): string | void => {
-    const callback = () =>
-      this.clerkjs?.buildAfterMultiSessionSingleSignOutUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set(
-        'buildAfterMultiSessionSingleSignOutUrl',
-        callback
-      );
-    }
-  };
+  buildAfterMultiSessionSingleSignOutUrl = (): string | void =>
+    this.queueOrCall(
+      'buildAfterMultiSessionSingleSignOutUrl',
+      () => this.clerkjs?.buildAfterMultiSessionSingleSignOutUrl() || ''
+    );
 
-  buildUserProfileUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildUserProfileUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildUserProfileUrl', callback);
-    }
-  };
+  buildUserProfileUrl = (): string | void =>
+    this.queueOrCall(
+      'buildUserProfileUrl',
+      () => this.clerkjs?.buildUserProfileUrl() || ''
+    );
 
-  buildCreateOrganizationUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildCreateOrganizationUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildCreateOrganizationUrl', callback);
-    }
-  };
+  buildCreateOrganizationUrl = (): string | void =>
+    this.queueOrCall(
+      'buildCreateOrganizationUrl',
+      () => this.clerkjs?.buildCreateOrganizationUrl() || ''
+    );
 
-  buildOrganizationProfileUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildOrganizationProfileUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildOrganizationProfileUrl', callback);
-    }
-  };
+  buildOrganizationProfileUrl = (): string | void =>
+    this.queueOrCall(
+      'buildOrganizationProfileUrl',
+      () => this.clerkjs?.buildOrganizationProfileUrl() || ''
+    );
 
-  buildWaitlistUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildWaitlistUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildWaitlistUrl', callback);
-    }
-  };
+  buildWaitlistUrl = (): string | void =>
+    this.queueOrCall(
+      'buildWaitlistUrl',
+      () => this.clerkjs?.buildWaitlistUrl() || ''
+    );
 
-  buildTasksUrl = (): string | void => {
-    const callback = () => this.clerkjs?.buildTasksUrl() || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildTasksUrl', callback);
-    }
-  };
+  buildTasksUrl = (): string | void =>
+    this.queueOrCall(
+      'buildTasksUrl',
+      () => this.clerkjs?.buildTasksUrl() || ''
+    );
 
-  buildUrlWithAuth = (to: string): string | void => {
-    const callback = () => this.clerkjs?.buildUrlWithAuth(to) || '';
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('buildUrlWithAuth', callback);
-    }
-  };
+  buildUrlWithAuth = (to: string): string | void =>
+    this.queueOrCall(
+      'buildUrlWithAuth',
+      () => this.clerkjs?.buildUrlWithAuth(to) || ''
+    );
 
   handleUnauthenticated = async () => {
-    const callback = () => this.clerkjs?.handleUnauthenticated();
-    if (this.clerkjs && this.loaded) {
-      void callback();
-    } else {
-      this.premountMethodCalls.set('handleUnauthenticated', callback);
-    }
+    this.queueOrCall('handleUnauthenticated', () =>
+      this.clerkjs?.handleUnauthenticated()
+    );
   };
 
   #waitForClerkJS(): Promise<HeadlessBrowserClerk | BrowserClerk> {
@@ -864,6 +866,72 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
     this.loadedListeners = [];
   };
 
+  private queueOrCall<T>(
+    method: MethodName<BrowserClerk>,
+    callback: () => T
+  ): T | undefined {
+    if (this.clerkjs && this.loaded) {
+      return callback();
+    }
+    this.premountMethodCalls.set(method, callback);
+    return undefined;
+  }
+
+  private openOrQueue(
+    key: PreopenKey,
+    props: unknown,
+    queuedProps: unknown = props
+  ): void {
+    if (this.clerkjs && this.loaded) {
+      (this.clerkjs as any)[PREOPEN_METHODS[key].open](props);
+    } else {
+      this.preopen[key] = queuedProps;
+    }
+  }
+
+  private closeOrCancel(key: PreopenKey): void {
+    if (this.clerkjs && this.loaded) {
+      (this.clerkjs as any)[PREOPEN_METHODS[key].close]();
+    } else {
+      this.preopen[key] = null;
+    }
+  }
+
+  private mountOrQueue(
+    key: PremountKey,
+    node: HTMLDivElement,
+    props: unknown
+  ): void {
+    if (this.clerkjs && this.loaded) {
+      const { mount, requiresMethod } = PREMOUNT_METHODS[
+        key
+      ] as PremountMethods;
+      const clerkjs = this.clerkjs as any;
+      if (requiresMethod && typeof clerkjs[mount] !== 'function') {
+        return;
+      }
+      clerkjs[mount](node, props);
+    } else {
+      this.premountNodes[key].set(node, props);
+    }
+  }
+
+  private unmountOrDequeue(key: PremountKey, node: HTMLDivElement): void {
+    const { unmount, requiresMethod, dequeueOnUnmount } = PREMOUNT_METHODS[
+      key
+    ] as PremountMethods;
+    const loaded = Boolean(this.clerkjs && this.loaded);
+    if (loaded) {
+      const clerkjs = this.clerkjs as any;
+      if (!requiresMethod || typeof clerkjs[unmount] === 'function') {
+        clerkjs[unmount](node);
+      }
+    }
+    if (!loaded || dequeueOnUnmount) {
+      this.premountNodes[key].delete(node);
+    }
+  }
+
   private beforeLoad = (
     clerkjs: BrowserClerk | HeadlessBrowserClerk | undefined
   ) => {
@@ -894,129 +962,28 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
       this.on('status', listener, { notify: true });
     });
 
-    if (this.preopenSignIn !== null) {
-      clerkjs.openSignIn(this.preopenSignIn);
+    for (const [key, { open, shouldOpen }] of Object.entries(
+      PREOPEN_METHODS
+    ) as Array<[PreopenKey, PreopenMethods]>) {
+      const props = this.preopen[key];
+      if (shouldOpen ? shouldOpen(props) : props !== null) {
+        (clerkjs as any)[open](props);
+      }
     }
 
-    if (this.preopenCheckout !== null) {
-      clerkjs.__internal_openCheckout(this.preopenCheckout);
-    }
-
-    if (this.preopenPlanDetails !== null) {
-      clerkjs.__internal_openPlanDetails(this.preopenPlanDetails);
-    }
-
-    if (this.preopenSubscriptionDetails !== null) {
-      clerkjs.__internal_openSubscriptionDetails(
-        this.preopenSubscriptionDetails
-      );
-    }
-
-    if (this.preopenSignUp !== null) {
-      clerkjs.openSignUp(this.preopenSignUp);
-    }
-
-    if (this.preopenUserProfile !== null) {
-      clerkjs.openUserProfile(this.preopenUserProfile);
-    }
-
-    if (this.preopenUserVerification !== null) {
-      clerkjs.__internal_openReverification(this.preopenUserVerification);
-    }
-
-    if (this.preopenOneTap !== null) {
-      clerkjs.openGoogleOneTap(this.preopenOneTap);
-    }
-
-    if (this.preopenOrganizationProfile !== null) {
-      clerkjs.openOrganizationProfile(this.preopenOrganizationProfile);
-    }
-
-    if (this.preopenInviteMembers !== null) {
-      clerkjs.openInviteMembers(this.preopenInviteMembers);
-    }
-
-    if (this.preopenCreateOrganization !== null) {
-      clerkjs.openCreateOrganization(this.preopenCreateOrganization);
-    }
-
-    if (this.preOpenWaitlist !== null) {
-      clerkjs.openWaitlist(this.preOpenWaitlist);
-    }
-
-    if (this.preopenEnableOrganizationsPrompt) {
-      clerkjs.__internal_openEnableOrganizationsPrompt(
-        this.preopenEnableOrganizationsPrompt
-      );
-    }
-
-    this.premountSignInNodes.forEach((props, node) => {
-      clerkjs.mountSignIn(node, props);
-    });
-
-    this.premountSignUpNodes.forEach((props, node) => {
-      clerkjs.mountSignUp(node, props);
-    });
-
-    this.premountUserProfileNodes.forEach((props, node) => {
-      clerkjs.mountUserProfile(node, props);
-    });
-
-    this.premountUserAvatarNodes.forEach((props, node) => {
-      clerkjs.mountUserAvatar(node, props);
-    });
-
-    this.premountUserButtonNodes.forEach((props, node) => {
-      clerkjs.mountUserButton(node, props);
-    });
-
-    this.premountOrganizationListNodes.forEach((props, node) => {
-      clerkjs.mountOrganizationList(node, props);
-    });
-
-    this.premountWaitlistNodes.forEach((props, node) => {
-      clerkjs.mountWaitlist(node, props);
-    });
-
-    this.premountPricingTableNodes.forEach((props, node) => {
-      clerkjs.mountPricingTable(node, props);
-    });
-
-    this.premountAPIKeysNodes.forEach((props, node) => {
-      clerkjs.mountAPIKeys(node, props);
-    });
-
-    this.premountConfigureSSONodes.forEach((props, node) => {
-      clerkjs.__internal_mountConfigureSSO(node, props);
-    });
-
-    if (typeof clerkjs.__internal_mountConfigureDirectorySync === 'function') {
-      this.premountConfigureDirectorySyncNodes.forEach((props, node) => {
-        clerkjs.__internal_mountConfigureDirectorySync(node, props);
+    for (const [key, { mount, requiresMethod, skipReplay }] of Object.entries(
+      PREMOUNT_METHODS
+    ) as Array<[PremountKey, PremountMethods]>) {
+      if (skipReplay) {
+        continue;
+      }
+      if (requiresMethod && typeof (clerkjs as any)[mount] !== 'function') {
+        continue;
+      }
+      this.premountNodes[key].forEach((props, node) => {
+        (clerkjs as any)[mount](node, props);
       });
     }
-
-    this.premountOAuthConsentNodes.forEach((props, node) => {
-      clerkjs.__internal_mountOAuthConsent(node, props);
-    });
-
-    if (typeof clerkjs.__internal_mountOAuthDeviceVerification === 'function') {
-      this.premountOAuthDeviceVerificationNodes.forEach((props, node) => {
-        clerkjs.__internal_mountOAuthDeviceVerification(node, props);
-      });
-    }
-
-    this.premountTaskChooseOrganizationNodes.forEach((props, node) => {
-      clerkjs.mountTaskChooseOrganization(node, props);
-    });
-
-    this.premountTaskResetPasswordNodes.forEach((props, node) => {
-      clerkjs.mountTaskResetPassword(node, props);
-    });
-
-    this.premountTaskSetupMFANodes.forEach((props, node) => {
-      clerkjs.mountTaskSetupMFA(node, props);
-    });
 
     /**
      * Only update status in case `clerk.status` is missing. In any other case, `clerk-js` should be the orchestrator.
@@ -1161,598 +1128,185 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
     }
   };
 
-  openSignIn = (props?: SignInProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openSignIn(props);
-    } else {
-      this.preopenSignIn = props;
-    }
-  };
+  openSignIn = (props?: SignInProps) => this.openOrQueue('signIn', props);
+  closeSignIn = () => this.closeOrCancel('signIn');
 
-  closeSignIn = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeSignIn();
-    } else {
-      this.preopenSignIn = null;
-    }
-  };
+  __internal_openCheckout = (props?: __internal_CheckoutProps) =>
+    this.openOrQueue('checkout', props);
+  __internal_closeCheckout = () => this.closeOrCancel('checkout');
 
-  __internal_openCheckout = (props?: __internal_CheckoutProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_openCheckout(props);
-    } else {
-      this.preopenCheckout = props;
-    }
-  };
-
-  __internal_closeCheckout = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_closeCheckout();
-    } else {
-      this.preopenCheckout = null;
-    }
-  };
-
-  __internal_openPlanDetails = (props: __internal_PlanDetailsProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_openPlanDetails(props);
-    } else {
-      this.preopenPlanDetails = props;
-    }
-  };
-
-  __internal_closePlanDetails = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_closePlanDetails();
-    } else {
-      this.preopenPlanDetails = null;
-    }
-  };
+  __internal_openPlanDetails = (props: __internal_PlanDetailsProps) =>
+    this.openOrQueue('planDetails', props);
+  __internal_closePlanDetails = () => this.closeOrCancel('planDetails');
 
   __internal_openSubscriptionDetails = (
     props?: __internal_SubscriptionDetailsProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_openSubscriptionDetails(props);
-    } else {
-      this.preopenSubscriptionDetails = props ?? null;
-    }
-  };
-
-  __internal_closeSubscriptionDetails = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_closeSubscriptionDetails();
-    } else {
-      this.preopenSubscriptionDetails = null;
-    }
-  };
+  ) => this.openOrQueue('subscriptionDetails', props, props ?? null);
+  __internal_closeSubscriptionDetails = () =>
+    this.closeOrCancel('subscriptionDetails');
 
   __internal_openReverification = (
     props?: __internal_UserVerificationModalProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_openReverification(props);
-    } else {
-      this.preopenUserVerification = props;
-    }
-  };
-
-  __internal_closeReverification = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_closeReverification();
-    } else {
-      this.preopenUserVerification = null;
-    }
-  };
+  ) => this.openOrQueue('userVerification', props);
+  __internal_closeReverification = () => this.closeOrCancel('userVerification');
 
   __internal_openEnableOrganizationsPrompt = (
     props: __internal_EnableOrganizationsPromptProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_openEnableOrganizationsPrompt(props);
-    } else {
-      this.preopenEnableOrganizationsPrompt = props;
-    }
-  };
+  ) => this.openOrQueue('enableOrganizationsPrompt', props);
+  __internal_closeEnableOrganizationsPrompt = () =>
+    this.closeOrCancel('enableOrganizationsPrompt');
 
-  __internal_closeEnableOrganizationsPrompt = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_closeEnableOrganizationsPrompt();
-    } else {
-      this.preopenEnableOrganizationsPrompt = null;
-    }
-  };
+  openGoogleOneTap = (props?: GoogleOneTapProps) =>
+    this.openOrQueue('oneTap', props);
+  closeGoogleOneTap = () => this.closeOrCancel('oneTap');
 
-  openGoogleOneTap = (props?: GoogleOneTapProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openGoogleOneTap(props);
-    } else {
-      this.preopenOneTap = props;
-    }
-  };
+  openUserProfile = (props?: UserProfileProps) =>
+    this.openOrQueue('userProfile', props);
+  closeUserProfile = () => this.closeOrCancel('userProfile');
 
-  closeGoogleOneTap = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeGoogleOneTap();
-    } else {
-      this.preopenOneTap = null;
-    }
-  };
+  openOrganizationProfile = (props?: OrganizationProfileProps) =>
+    this.openOrQueue('organizationProfile', props);
+  closeOrganizationProfile = () => this.closeOrCancel('organizationProfile');
 
-  openUserProfile = (props?: UserProfileProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openUserProfile(props);
-    } else {
-      this.preopenUserProfile = props;
-    }
-  };
+  openInviteMembers = (props?: InviteMembersModalProps) =>
+    this.openOrQueue('inviteMembers', props);
+  closeInviteMembers = () => this.closeOrCancel('inviteMembers');
 
-  closeUserProfile = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeUserProfile();
-    } else {
-      this.preopenUserProfile = null;
-    }
-  };
+  openCreateOrganization = (props?: CreateOrganizationProps) =>
+    this.openOrQueue('createOrganization', props);
+  closeCreateOrganization = () => this.closeOrCancel('createOrganization');
 
-  openOrganizationProfile = (props?: OrganizationProfileProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openOrganizationProfile(props);
-    } else {
-      this.preopenOrganizationProfile = props;
-    }
-  };
+  openWaitlist = (props?: WaitlistProps) => this.openOrQueue('waitlist', props);
+  closeWaitlist = () => this.closeOrCancel('waitlist');
 
-  closeOrganizationProfile = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeOrganizationProfile();
-    } else {
-      this.preopenOrganizationProfile = null;
-    }
-  };
+  openSignUp = (props?: SignUpProps) => this.openOrQueue('signUp', props);
+  closeSignUp = () => this.closeOrCancel('signUp');
 
-  openInviteMembers = (props?: InviteMembersModalProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openInviteMembers(props);
-    } else {
-      this.preopenInviteMembers = props;
-    }
-  };
+  mountSignIn = (node: HTMLDivElement, props?: SignInProps) =>
+    this.mountOrQueue('signIn', node, props);
+  unmountSignIn = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('signIn', node);
 
-  closeInviteMembers = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeInviteMembers();
-    } else {
-      this.preopenInviteMembers = null;
-    }
-  };
+  mountSignUp = (node: HTMLDivElement, props?: SignUpProps) =>
+    this.mountOrQueue('signUp', node, props);
+  unmountSignUp = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('signUp', node);
 
-  openCreateOrganization = (props?: CreateOrganizationProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openCreateOrganization(props);
-    } else {
-      this.preopenCreateOrganization = props;
-    }
-  };
+  mountUserAvatar = (node: HTMLDivElement, props?: UserAvatarProps) =>
+    this.mountOrQueue('userAvatar', node, props);
+  unmountUserAvatar = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('userAvatar', node);
 
-  closeCreateOrganization = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeCreateOrganization();
-    } else {
-      this.preopenCreateOrganization = null;
-    }
-  };
-
-  openWaitlist = (props?: WaitlistProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openWaitlist(props);
-    } else {
-      this.preOpenWaitlist = props;
-    }
-  };
-
-  closeWaitlist = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeWaitlist();
-    } else {
-      this.preOpenWaitlist = null;
-    }
-  };
-
-  openSignUp = (props?: SignUpProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.openSignUp(props);
-    } else {
-      this.preopenSignUp = props;
-    }
-  };
-
-  closeSignUp = () => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.closeSignUp();
-    } else {
-      this.preopenSignUp = null;
-    }
-  };
-
-  mountSignIn = (node: HTMLDivElement, props?: SignInProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountSignIn(node, props);
-    } else {
-      this.premountSignInNodes.set(node, props);
-    }
-  };
-
-  unmountSignIn = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountSignIn(node);
-    } else {
-      this.premountSignInNodes.delete(node);
-    }
-  };
-
-  mountSignUp = (node: HTMLDivElement, props?: SignUpProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountSignUp(node, props);
-    } else {
-      this.premountSignUpNodes.set(node, props);
-    }
-  };
-
-  unmountSignUp = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountSignUp(node);
-    } else {
-      this.premountSignUpNodes.delete(node);
-    }
-  };
-
-  mountUserAvatar = (node: HTMLDivElement, props?: UserAvatarProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountUserAvatar(node, props);
-    } else {
-      this.premountUserAvatarNodes.set(node, props);
-    }
-  };
-
-  unmountUserAvatar = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountUserAvatar(node);
-    } else {
-      this.premountUserAvatarNodes.delete(node);
-    }
-  };
-
-  mountUserProfile = (node: HTMLDivElement, props?: UserProfileProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountUserProfile(node, props);
-    } else {
-      this.premountUserProfileNodes.set(node, props);
-    }
-  };
-
-  unmountUserProfile = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountUserProfile(node);
-    } else {
-      this.premountUserProfileNodes.delete(node);
-    }
-  };
+  mountUserProfile = (node: HTMLDivElement, props?: UserProfileProps) =>
+    this.mountOrQueue('userProfile', node, props);
+  unmountUserProfile = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('userProfile', node);
 
   mountOrganizationProfile = (
     node: HTMLDivElement,
     props?: OrganizationProfileProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountOrganizationProfile(node, props);
-    } else {
-      this.premountOrganizationProfileNodes.set(node, props);
-    }
-  };
-
-  unmountOrganizationProfile = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountOrganizationProfile(node);
-    } else {
-      this.premountOrganizationProfileNodes.delete(node);
-    }
-  };
+  ) => this.mountOrQueue('organizationProfile', node, props);
+  unmountOrganizationProfile = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('organizationProfile', node);
 
   mountCreateOrganization = (
     node: HTMLDivElement,
     props?: CreateOrganizationProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountCreateOrganization(node, props);
-    } else {
-      this.premountCreateOrganizationNodes.set(node, props);
-    }
-  };
-
-  unmountCreateOrganization = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountCreateOrganization(node);
-    } else {
-      this.premountCreateOrganizationNodes.delete(node);
-    }
-  };
+  ) => this.mountOrQueue('createOrganization', node, props);
+  unmountCreateOrganization = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('createOrganization', node);
 
   mountOrganizationSwitcher = (
     node: HTMLDivElement,
     props?: OrganizationSwitcherProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountOrganizationSwitcher(node, props);
-    } else {
-      this.premountOrganizationSwitcherNodes.set(node, props);
-    }
-  };
+  ) => this.mountOrQueue('organizationSwitcher', node, props);
+  unmountOrganizationSwitcher = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('organizationSwitcher', node);
 
-  unmountOrganizationSwitcher = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountOrganizationSwitcher(node);
-    } else {
-      this.premountOrganizationSwitcherNodes.delete(node);
-    }
-  };
-
-  __experimental_prefetchOrganizationSwitcher = () => {
-    const callback = () =>
-      this.clerkjs?.__experimental_prefetchOrganizationSwitcher();
-    if (this.clerkjs && this.loaded) {
-      void callback();
-    } else {
-      this.premountMethodCalls.set(
-        '__experimental_prefetchOrganizationSwitcher',
-        callback
-      );
-    }
+  __experimental_prefetchOrganizationSwitcher = (): void => {
+    this.queueOrCall('__experimental_prefetchOrganizationSwitcher', () =>
+      this.clerkjs?.__experimental_prefetchOrganizationSwitcher()
+    );
   };
 
   mountOrganizationList = (
     node: HTMLDivElement,
     props?: OrganizationListProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountOrganizationList(node, props);
-    } else {
-      this.premountOrganizationListNodes.set(node, props);
-    }
-  };
+  ) => this.mountOrQueue('organizationList', node, props);
+  unmountOrganizationList = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('organizationList', node);
 
-  unmountOrganizationList = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountOrganizationList(node);
-    } else {
-      this.premountOrganizationListNodes.delete(node);
-    }
-  };
+  mountUserButton = (node: HTMLDivElement, userButtonProps?: UserButtonProps) =>
+    this.mountOrQueue('userButton', node, userButtonProps);
+  unmountUserButton = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('userButton', node);
 
-  mountUserButton = (
-    node: HTMLDivElement,
-    userButtonProps?: UserButtonProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountUserButton(node, userButtonProps);
-    } else {
-      this.premountUserButtonNodes.set(node, userButtonProps);
-    }
-  };
+  mountWaitlist = (node: HTMLDivElement, props?: WaitlistProps) =>
+    this.mountOrQueue('waitlist', node, props);
+  unmountWaitlist = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('waitlist', node);
 
-  unmountUserButton = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountUserButton(node);
-    } else {
-      this.premountUserButtonNodes.delete(node);
-    }
-  };
+  mountPricingTable = (node: HTMLDivElement, props?: PricingTableProps) =>
+    this.mountOrQueue('pricingTable', node, props);
+  unmountPricingTable = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('pricingTable', node);
 
-  mountWaitlist = (node: HTMLDivElement, props?: WaitlistProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountWaitlist(node, props);
-    } else {
-      this.premountWaitlistNodes.set(node, props);
-    }
-  };
-
-  unmountWaitlist = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountWaitlist(node);
-    } else {
-      this.premountWaitlistNodes.delete(node);
-    }
-  };
-
-  mountPricingTable = (node: HTMLDivElement, props?: PricingTableProps) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountPricingTable(node, props);
-    } else {
-      this.premountPricingTableNodes.set(node, props);
-    }
-  };
-
-  unmountPricingTable = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountPricingTable(node);
-    } else {
-      this.premountPricingTableNodes.delete(node);
-    }
-  };
-
-  mountAPIKeys = (node: HTMLDivElement, props?: APIKeysProps): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountAPIKeys(node, props);
-    } else {
-      this.premountAPIKeysNodes.set(node, props);
-    }
-  };
-
-  unmountAPIKeys = (node: HTMLDivElement): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountAPIKeys(node);
-    } else {
-      this.premountAPIKeysNodes.delete(node);
-    }
-  };
+  mountAPIKeys = (node: HTMLDivElement, props?: APIKeysProps): void =>
+    this.mountOrQueue('apiKeys', node, props);
+  unmountAPIKeys = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('apiKeys', node);
 
   __internal_mountConfigureSSO = (
     node: HTMLDivElement,
     props?: ConfigureSSOProps
-  ): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_mountConfigureSSO(node, props);
-    } else {
-      this.premountConfigureSSONodes.set(node, props);
-    }
-  };
-
-  __internal_unmountConfigureSSO = (node: HTMLDivElement): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_unmountConfigureSSO(node);
-    } else {
-      this.premountConfigureSSONodes.delete(node);
-    }
-  };
+  ): void => this.mountOrQueue('configureSSO', node, props);
+  __internal_unmountConfigureSSO = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('configureSSO', node);
 
   __internal_mountConfigureDirectorySync = (
     node: HTMLDivElement,
     props?: ConfigureSSOProps
-  ): void => {
-    if (this.clerkjs && this.loaded) {
-      if (
-        typeof this.clerkjs.__internal_mountConfigureDirectorySync ===
-        'function'
-      ) {
-        this.clerkjs.__internal_mountConfigureDirectorySync(node, props);
-      }
-    } else {
-      this.premountConfigureDirectorySyncNodes.set(node, props);
-    }
-  };
-
-  __internal_unmountConfigureDirectorySync = (node: HTMLDivElement): void => {
-    if (
-      this.clerkjs &&
-      this.loaded &&
-      typeof this.clerkjs.__internal_unmountConfigureDirectorySync ===
-        'function'
-    ) {
-      this.clerkjs.__internal_unmountConfigureDirectorySync(node);
-    }
-    this.premountConfigureDirectorySyncNodes.delete(node);
-  };
+  ): void => this.mountOrQueue('configureDirectorySync', node, props);
+  __internal_unmountConfigureDirectorySync = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('configureDirectorySync', node);
 
   __internal_mountOAuthConsent = (
     node: HTMLDivElement,
     props?: OAuthConsentProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_mountOAuthConsent(node, props);
-    } else {
-      this.premountOAuthConsentNodes.set(node, props);
-    }
-  };
+  ) => this.mountOrQueue('oauthConsent', node, props);
+  __internal_unmountOAuthConsent = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('oauthConsent', node);
 
-  __internal_unmountOAuthConsent = (node: HTMLDivElement) => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.__internal_unmountOAuthConsent(node);
-    } else {
-      this.premountOAuthConsentNodes.delete(node);
-    }
-  };
-
-  mountOAuthConsent = (node: HTMLDivElement, props?: OAuthConsentProps) => {
+  mountOAuthConsent = (node: HTMLDivElement, props?: OAuthConsentProps) =>
     this.__internal_mountOAuthConsent(node, props);
-  };
-
-  unmountOAuthConsent = (node: HTMLDivElement) => {
+  unmountOAuthConsent = (node: HTMLDivElement) =>
     this.__internal_unmountOAuthConsent(node);
-  };
 
   __internal_mountOAuthDeviceVerification = (
     node: HTMLDivElement,
     props?: OAuthDeviceVerificationProps
-  ) => {
-    if (this.clerkjs && this.loaded) {
-      if (
-        typeof this.clerkjs.__internal_mountOAuthDeviceVerification ===
-        'function'
-      ) {
-        this.clerkjs.__internal_mountOAuthDeviceVerification(node, props);
-      }
-    } else {
-      this.premountOAuthDeviceVerificationNodes.set(node, props);
-    }
-  };
-
-  __internal_unmountOAuthDeviceVerification = (node: HTMLDivElement) => {
-    if (
-      this.clerkjs &&
-      this.loaded &&
-      typeof this.clerkjs.__internal_unmountOAuthDeviceVerification ===
-        'function'
-    ) {
-      this.clerkjs.__internal_unmountOAuthDeviceVerification(node);
-    }
-    this.premountOAuthDeviceVerificationNodes.delete(node);
-  };
+  ) => this.mountOrQueue('oauthDeviceVerification', node, props);
+  __internal_unmountOAuthDeviceVerification = (node: HTMLDivElement) =>
+    this.unmountOrDequeue('oauthDeviceVerification', node);
 
   mountTaskChooseOrganization = (
     node: HTMLDivElement,
     props?: TaskChooseOrganizationProps
-  ): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountTaskChooseOrganization(node, props);
-    } else {
-      this.premountTaskChooseOrganizationNodes.set(node, props);
-    }
-  };
-
-  unmountTaskChooseOrganization = (node: HTMLDivElement): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountTaskChooseOrganization(node);
-    } else {
-      this.premountTaskChooseOrganizationNodes.delete(node);
-    }
-  };
+  ): void => this.mountOrQueue('taskChooseOrganization', node, props);
+  unmountTaskChooseOrganization = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('taskChooseOrganization', node);
 
   mountTaskResetPassword = (
     node: HTMLDivElement,
     props?: TaskResetPasswordProps
-  ): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountTaskResetPassword(node, props);
-    } else {
-      this.premountTaskResetPasswordNodes.set(node, props);
-    }
-  };
+  ): void => this.mountOrQueue('taskResetPassword', node, props);
+  unmountTaskResetPassword = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('taskResetPassword', node);
 
-  unmountTaskResetPassword = (node: HTMLDivElement): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountTaskResetPassword(node);
-    } else {
-      this.premountTaskResetPasswordNodes.delete(node);
-    }
-  };
-
-  mountTaskSetupMFA = (
-    node: HTMLDivElement,
-    props?: TaskSetupMFAProps
-  ): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.mountTaskSetupMFA(node, props);
-    } else {
-      this.premountTaskSetupMFANodes.set(node, props);
-    }
-  };
-
-  unmountTaskSetupMFA = (node: HTMLDivElement): void => {
-    if (this.clerkjs && this.loaded) {
-      this.clerkjs.unmountTaskSetupMFA(node);
-    } else {
-      this.premountTaskSetupMFANodes.delete(node);
-    }
-  };
+  mountTaskSetupMFA = (node: HTMLDivElement, props?: TaskSetupMFAProps): void =>
+    this.mountOrQueue('taskSetupMFA', node, props);
+  unmountTaskSetupMFA = (node: HTMLDivElement): void =>
+    this.unmountOrDequeue('taskSetupMFA', node);
 
   addListener = (
     listener: ListenerCallback,
@@ -1777,120 +1331,66 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
   };
 
   navigate = (to: string) => {
-    const callback = () => this.clerkjs?.navigate(to);
-    if (this.clerkjs && this.loaded) {
-      void callback();
-    } else {
-      this.premountMethodCalls.set('navigate', callback);
-    }
+    this.queueOrCall('navigate', () => this.clerkjs?.navigate(to));
   };
 
-  redirectWithAuth = async (...args: Parameters<Clerk['redirectWithAuth']>) => {
-    const callback = () => this.clerkjs?.redirectWithAuth(...args);
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectWithAuth', callback);
-      return;
-    }
-  };
+  redirectWithAuth = async (...args: Parameters<Clerk['redirectWithAuth']>) =>
+    this.queueOrCall('redirectWithAuth', () =>
+      this.clerkjs?.redirectWithAuth(...args)
+    );
 
-  redirectToSignIn = async (opts?: SignInRedirectOptions) => {
-    const callback = () => this.clerkjs?.redirectToSignIn(opts as any);
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToSignIn', callback);
-      return;
-    }
-  };
+  redirectToSignIn = async (opts?: SignInRedirectOptions) =>
+    this.queueOrCall('redirectToSignIn', () =>
+      this.clerkjs?.redirectToSignIn(opts as any)
+    );
 
-  redirectToSignUp = async (opts?: SignUpRedirectOptions) => {
-    const callback = () => this.clerkjs?.redirectToSignUp(opts as any);
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToSignUp', callback);
-      return;
-    }
-  };
+  redirectToSignUp = async (opts?: SignUpRedirectOptions) =>
+    this.queueOrCall('redirectToSignUp', () =>
+      this.clerkjs?.redirectToSignUp(opts as any)
+    );
 
-  redirectToUserProfile = async () => {
-    const callback = () => this.clerkjs?.redirectToUserProfile();
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToUserProfile', callback);
-      return;
-    }
-  };
+  redirectToUserProfile = async () =>
+    this.queueOrCall('redirectToUserProfile', () =>
+      this.clerkjs?.redirectToUserProfile()
+    );
 
   redirectToAfterSignUp = (): void => {
-    const callback = () => this.clerkjs?.redirectToAfterSignUp();
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToAfterSignUp', callback);
-    }
+    this.queueOrCall('redirectToAfterSignUp', () =>
+      this.clerkjs?.redirectToAfterSignUp()
+    );
   };
 
   redirectToAfterSignIn = () => {
-    const callback = () => this.clerkjs?.redirectToAfterSignIn();
-    if (this.clerkjs && this.loaded) {
-      callback();
-    } else {
-      this.premountMethodCalls.set('redirectToAfterSignIn', callback);
-    }
+    this.queueOrCall('redirectToAfterSignIn', () =>
+      this.clerkjs?.redirectToAfterSignIn()
+    );
   };
 
   redirectToAfterSignOut = () => {
-    const callback = () => this.clerkjs?.redirectToAfterSignOut();
-    if (this.clerkjs && this.loaded) {
-      callback();
-    } else {
-      this.premountMethodCalls.set('redirectToAfterSignOut', callback);
-    }
+    this.queueOrCall('redirectToAfterSignOut', () =>
+      this.clerkjs?.redirectToAfterSignOut()
+    );
   };
 
-  redirectToOrganizationProfile = async () => {
-    const callback = () => this.clerkjs?.redirectToOrganizationProfile();
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToOrganizationProfile', callback);
-      return;
-    }
-  };
+  redirectToOrganizationProfile = async () =>
+    this.queueOrCall('redirectToOrganizationProfile', () =>
+      this.clerkjs?.redirectToOrganizationProfile()
+    );
 
-  redirectToCreateOrganization = async () => {
-    const callback = () => this.clerkjs?.redirectToCreateOrganization();
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToCreateOrganization', callback);
-      return;
-    }
-  };
+  redirectToCreateOrganization = async () =>
+    this.queueOrCall('redirectToCreateOrganization', () =>
+      this.clerkjs?.redirectToCreateOrganization()
+    );
 
-  redirectToWaitlist = async () => {
-    const callback = () => this.clerkjs?.redirectToWaitlist();
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToWaitlist', callback);
-      return;
-    }
-  };
+  redirectToWaitlist = async () =>
+    this.queueOrCall('redirectToWaitlist', () =>
+      this.clerkjs?.redirectToWaitlist()
+    );
 
-  redirectToTasks = async (opts?: TasksRedirectOptions) => {
-    const callback = () => this.clerkjs?.redirectToTasks(opts);
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    } else {
-      this.premountMethodCalls.set('redirectToTasks', callback);
-      return;
-    }
-  };
+  redirectToTasks = async (opts?: TasksRedirectOptions) =>
+    this.queueOrCall('redirectToTasks', () =>
+      this.clerkjs?.redirectToTasks(opts)
+    );
 
   handleRedirectCallback: Clerk['handleRedirectCallback'] = (...args) => {
     this.#redirectCallbackInFlight ??= this.#waitForClerkJS()
@@ -1911,7 +1411,7 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
     params?: ResumeAfterProtectCheckParams,
     customNavigate?: (to: string) => Promise<unknown>
   ): Promise<void> => {
-    const callback = () => {
+    this.queueOrCall('__internal_resumeAfterProtectCheck', () => {
       const clerkjs = this.clerkjs;
       if (typeof clerkjs?.__internal_resumeAfterProtectCheck !== 'function') {
         return;
@@ -1919,15 +1419,7 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
       void clerkjs
         .__internal_resumeAfterProtectCheck(params, customNavigate)
         ?.catch(() => {});
-    };
-    if (this.clerkjs && this.loaded) {
-      callback();
-    } else {
-      this.premountMethodCalls.set(
-        '__internal_resumeAfterProtectCheck',
-        callback
-      );
-    }
+    });
   };
 
   handleGoogleOneTapCallback: Clerk['handleGoogleOneTapCallback'] = async (
@@ -1941,91 +1433,55 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
     signInOrUp: SignInResource | SignUpResource,
     params: HandleOAuthCallbackParams,
     customNavigate?: (to: string) => Promise<unknown>
-  ): Promise<unknown> => {
-    const callback = () =>
+  ): Promise<unknown> =>
+    this.queueOrCall('__internal_handleResourceCallback', () =>
       this.clerkjs?.__internal_handleResourceCallback(
         signInOrUp,
         params,
         customNavigate
-      );
-    if (this.clerkjs && this.loaded) {
-      return callback();
-    }
-
-    this.premountMethodCalls.set('__internal_handleResourceCallback', callback);
-    return;
-  };
+      )
+    );
 
   handleEmailLinkVerification = async (
     params: HandleEmailLinkVerificationParams
-  ) => {
-    const callback = () => this.clerkjs?.handleEmailLinkVerification(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('handleEmailLinkVerification', callback);
-    }
-  };
+  ) =>
+    this.queueOrCall('handleEmailLinkVerification', () =>
+      this.clerkjs?.handleEmailLinkVerification(params)
+    ) as Promise<void>;
 
-  authenticateWithMetamask = async (
-    params?: AuthenticateWithMetamaskParams
-  ) => {
-    const callback = () => this.clerkjs?.authenticateWithMetamask(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithMetamask', callback);
-    }
-  };
+  authenticateWithMetamask = async (params?: AuthenticateWithMetamaskParams) =>
+    this.queueOrCall('authenticateWithMetamask', () =>
+      this.clerkjs?.authenticateWithMetamask(params)
+    ) as Promise<void>;
 
   authenticateWithCoinbaseWallet = async (
     params?: AuthenticateWithCoinbaseWalletParams
-  ) => {
-    const callback = () => this.clerkjs?.authenticateWithCoinbaseWallet(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithCoinbaseWallet', callback);
-    }
-  };
+  ) =>
+    this.queueOrCall('authenticateWithCoinbaseWallet', () =>
+      this.clerkjs?.authenticateWithCoinbaseWallet(params)
+    ) as Promise<void>;
 
-  authenticateWithBase = async (params?: AuthenticateWithBaseParams) => {
-    const callback = () => this.clerkjs?.authenticateWithBase(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithBase', callback);
-    }
-  };
+  authenticateWithBase = async (params?: AuthenticateWithBaseParams) =>
+    this.queueOrCall('authenticateWithBase', () =>
+      this.clerkjs?.authenticateWithBase(params)
+    ) as Promise<void>;
 
   authenticateWithOKXWallet = async (
     params?: AuthenticateWithOKXWalletParams
-  ) => {
-    const callback = () => this.clerkjs?.authenticateWithOKXWallet(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithOKXWallet', callback);
-    }
-  };
+  ) =>
+    this.queueOrCall('authenticateWithOKXWallet', () =>
+      this.clerkjs?.authenticateWithOKXWallet(params)
+    ) as Promise<void>;
 
-  authenticateWithSolana = async (params: AuthenticateWithSolanaParams) => {
-    const callback = () => this.clerkjs?.authenticateWithSolana(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithSolana', callback);
-    }
-  };
+  authenticateWithSolana = async (params: AuthenticateWithSolanaParams) =>
+    this.queueOrCall('authenticateWithSolana', () =>
+      this.clerkjs?.authenticateWithSolana(params)
+    ) as Promise<void>;
 
-  authenticateWithWeb3 = async (params: ClerkAuthenticateWithWeb3Params) => {
-    const callback = () => this.clerkjs?.authenticateWithWeb3(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('authenticateWithWeb3', callback);
-    }
-  };
+  authenticateWithWeb3 = async (params: ClerkAuthenticateWithWeb3Params) =>
+    this.queueOrCall('authenticateWithWeb3', () =>
+      this.clerkjs?.authenticateWithWeb3(params)
+    ) as Promise<void>;
 
   authenticateWithGoogleOneTap = async (
     params: AuthenticateWithGoogleOneTapParams
@@ -2041,58 +1497,34 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
 
   createOrganization = async (
     params: CreateOrganizationParams
-  ): Promise<OrganizationResource | void> => {
-    const callback = () => this.clerkjs?.createOrganization(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<OrganizationResource>;
-    } else {
-      this.premountMethodCalls.set('createOrganization', callback);
-    }
-  };
+  ): Promise<OrganizationResource | void> =>
+    this.queueOrCall('createOrganization', () =>
+      this.clerkjs?.createOrganization(params)
+    ) as Promise<OrganizationResource>;
 
   getOrganization = async (
     organizationId: string
-  ): Promise<OrganizationResource | void> => {
-    const callback = () => this.clerkjs?.getOrganization(organizationId);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<OrganizationResource>;
-    } else {
-      this.premountMethodCalls.set('getOrganization', callback);
-    }
-  };
+  ): Promise<OrganizationResource | void> =>
+    this.queueOrCall('getOrganization', () =>
+      this.clerkjs?.getOrganization(organizationId)
+    ) as Promise<OrganizationResource>;
 
   joinWaitlist = async (
     params: JoinWaitlistParams
-  ): Promise<WaitlistResource | void> => {
-    const callback = () => this.clerkjs?.joinWaitlist(params);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<WaitlistResource>;
-    } else {
-      this.premountMethodCalls.set('joinWaitlist', callback);
-    }
-  };
+  ): Promise<WaitlistResource | void> =>
+    this.queueOrCall('joinWaitlist', () =>
+      this.clerkjs?.joinWaitlist(params)
+    ) as Promise<WaitlistResource>;
 
-  signOut = async (...args: Parameters<Clerk['signOut']>) => {
-    const callback = () => this.clerkjs?.signOut(...args);
-    if (this.clerkjs && this.loaded) {
-      return callback() as Promise<void>;
-    } else {
-      this.premountMethodCalls.set('signOut', callback);
-    }
-  };
+  signOut = async (...args: Parameters<Clerk['signOut']>) =>
+    this.queueOrCall('signOut', () =>
+      this.clerkjs?.signOut(...args)
+    ) as Promise<void>;
 
   __internal_attemptToEnableEnvironmentSetting = (
     options: __internal_AttemptToEnableEnvironmentSettingParams
-  ): __internal_AttemptToEnableEnvironmentSettingResult | void => {
-    const callback = () =>
-      this.clerkjs?.__internal_attemptToEnableEnvironmentSetting(options);
-    if (this.clerkjs && this.loaded) {
-      return callback() as __internal_AttemptToEnableEnvironmentSettingResult;
-    } else {
-      this.premountMethodCalls.set(
-        '__internal_attemptToEnableEnvironmentSetting',
-        callback
-      );
-    }
-  };
+  ): __internal_AttemptToEnableEnvironmentSettingResult | void =>
+    this.queueOrCall('__internal_attemptToEnableEnvironmentSetting', () =>
+      this.clerkjs?.__internal_attemptToEnableEnvironmentSetting(options)
+    ) as __internal_AttemptToEnableEnvironmentSettingResult;
 }

@@ -153,40 +153,55 @@ const OWN_PROPS = ['clerk', 'component', 'fallback', 'children'] as const;
 const clerkProps = <T extends Record<string, any>>(props: T) =>
   omit(props, ...OWN_PROPS) as Record<string, any>;
 
-export const SignIn = withClerk(
-  (props: WithClerkProp<SignInProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountSignIn}
-        unmount={clerk.unmountSignIn}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'SignIn', renderWhileLoading: true }
+type MountedClerkMethods<P> = {
+  mount: (node: HTMLDivElement, props?: P) => void;
+  unmount: (node: HTMLDivElement) => void;
+};
+
+/**
+ * Builds a prebuilt component that mounts into a Clerk-managed root once Clerk has loaded.
+ */
+const createMountedComponent = <P,>(
+  component: string,
+  methods: (
+    clerk: ReturnType<typeof useIsomorphicClerk>
+  ) => MountedClerkMethods<P>,
+  options?: { readySelector?: string }
+) =>
+  withClerk(
+    (props: WithClerkProp<P & FallbackProp>) => {
+      const clerk = useIsomorphicClerk();
+      const { mount, unmount } = methods(clerk);
+      return (
+        <ClerkComponentFrame
+          clerk={props.clerk}
+          component={props.component}
+          hasFallback={hasJSXProp(props, 'fallback')}
+          fallback={props.fallback}
+          readySelector={options?.readySelector}
+          mount={mount}
+          unmount={unmount}
+          props={clerkProps(props)}
+        />
+      );
+    },
+    { component, renderWhileLoading: true }
+  );
+
+export const SignIn = createMountedComponent<SignInProps>(
+  'SignIn',
+  (clerk) => ({
+    mount: clerk.mountSignIn,
+    unmount: clerk.unmountSignIn
+  })
 );
 
-export const SignUp = withClerk(
-  (props: WithClerkProp<SignUpProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountSignUp}
-        unmount={clerk.unmountSignUp}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'SignUp', renderWhileLoading: true }
+export const SignUp = createMountedComponent<SignUpProps>(
+  'SignUp',
+  (clerk) => ({
+    mount: clerk.mountSignUp,
+    unmount: clerk.unmountSignUp
+  })
 );
 
 export const UserProfilePage = createMarkerComponent<
@@ -464,23 +479,14 @@ export const OrganizationProfile: OrganizationProfileExportType = Object.assign(
   }
 );
 
-export const CreateOrganization = withClerk(
-  (props: WithClerkProp<CreateOrganizationProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountCreateOrganization}
-        unmount={clerk.unmountCreateOrganization}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'CreateOrganization', renderWhileLoading: true }
-);
+export const CreateOrganization =
+  createMountedComponent<CreateOrganizationProps>(
+    'CreateOrganization',
+    (clerk) => ({
+      mount: clerk.mountCreateOrganization,
+      unmount: clerk.unmountCreateOrganization
+    })
+  );
 
 const OrganizationSwitcherContext =
   createContext<OutletContextValue>(noopOutletContext);
@@ -594,22 +600,12 @@ export const OrganizationSwitcher: OrganizationSwitcherExportType =
     __experimental_Outlet: OrganizationSwitcherOutlet
   });
 
-export const OrganizationList = withClerk(
-  (props: WithClerkProp<OrganizationListProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountOrganizationList}
-        unmount={clerk.unmountOrganizationList}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'OrganizationList', renderWhileLoading: true }
+export const OrganizationList = createMountedComponent<OrganizationListProps>(
+  'OrganizationList',
+  (clerk) => ({
+    mount: clerk.mountOrganizationList,
+    unmount: clerk.unmountOrganizationList
+  })
 );
 
 export const GoogleOneTap = withClerk(
@@ -630,81 +626,41 @@ export const GoogleOneTap = withClerk(
   { component: 'GoogleOneTap', renderWhileLoading: true }
 );
 
-export const Waitlist = withClerk(
-  (props: WithClerkProp<WaitlistProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountWaitlist}
-        unmount={clerk.unmountWaitlist}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'Waitlist', renderWhileLoading: true }
+export const Waitlist = createMountedComponent<WaitlistProps>(
+  'Waitlist',
+  (clerk) => ({
+    mount: clerk.mountWaitlist,
+    unmount: clerk.unmountWaitlist
+  })
 );
 
-export const PricingTable = withClerk(
-  (props: WithClerkProp<PricingTableProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        // Added to the root once the plans have been fetched.
-        readySelector='[data-component-status="ready"]'
-        mount={clerk.mountPricingTable}
-        unmount={clerk.unmountPricingTable}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'PricingTable', renderWhileLoading: true }
+export const PricingTable = createMountedComponent<PricingTableProps>(
+  'PricingTable',
+  (clerk) => ({
+    mount: clerk.mountPricingTable,
+    unmount: clerk.unmountPricingTable
+  }),
+  // Added to the root once the plans have been fetched.
+  { readySelector: '[data-component-status="ready"]' }
 );
 
 /**
  * @experimental This component is in early access and may change in future releases.
  */
-export const APIKeys = withClerk(
-  (props: WithClerkProp<APIKeysProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountAPIKeys}
-        unmount={clerk.unmountAPIKeys}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'ApiKeys', renderWhileLoading: true }
+export const APIKeys = createMountedComponent<APIKeysProps>(
+  'ApiKeys',
+  (clerk) => ({
+    mount: clerk.mountAPIKeys,
+    unmount: clerk.unmountAPIKeys
+  })
 );
 
-export const OAuthConsent = withClerk(
-  (props: WithClerkProp<OAuthConsentProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.__internal_mountOAuthConsent}
-        unmount={clerk.__internal_unmountOAuthConsent}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'OAuthConsent', renderWhileLoading: true }
+export const OAuthConsent = createMountedComponent<OAuthConsentProps>(
+  'OAuthConsent',
+  (clerk) => ({
+    mount: clerk.__internal_mountOAuthConsent,
+    unmount: clerk.__internal_unmountOAuthConsent
+  })
 );
 
 /**
@@ -719,92 +675,44 @@ export const OAuthConsent = withClerk(
  * }
  * ```
  */
-export const OAuthDeviceVerification = withClerk(
-  (props: WithClerkProp<OAuthDeviceVerificationProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.__internal_mountOAuthDeviceVerification}
-        unmount={clerk.__internal_unmountOAuthDeviceVerification}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'OAuthDeviceVerification', renderWhileLoading: true }
+export const OAuthDeviceVerification =
+  createMountedComponent<OAuthDeviceVerificationProps>(
+    'OAuthDeviceVerification',
+    (clerk) => ({
+      mount: clerk.__internal_mountOAuthDeviceVerification,
+      unmount: clerk.__internal_unmountOAuthDeviceVerification
+    })
+  );
+
+export const UserAvatar = createMountedComponent<UserAvatarProps>(
+  'UserAvatar',
+  (clerk) => ({
+    mount: clerk.mountUserAvatar,
+    unmount: clerk.unmountUserAvatar
+  })
 );
 
-export const UserAvatar = withClerk(
-  (props: WithClerkProp<UserAvatarProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountUserAvatar}
-        unmount={clerk.unmountUserAvatar}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'UserAvatar', renderWhileLoading: true }
+export const TaskChooseOrganization =
+  createMountedComponent<TaskChooseOrganizationProps>(
+    'TaskChooseOrganization',
+    (clerk) => ({
+      mount: clerk.mountTaskChooseOrganization,
+      unmount: clerk.unmountTaskChooseOrganization
+    })
+  );
+
+export const TaskResetPassword = createMountedComponent<TaskResetPasswordProps>(
+  'TaskResetPassword',
+  (clerk) => ({
+    mount: clerk.mountTaskResetPassword,
+    unmount: clerk.unmountTaskResetPassword
+  })
 );
 
-export const TaskChooseOrganization = withClerk(
-  (props: WithClerkProp<TaskChooseOrganizationProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountTaskChooseOrganization}
-        unmount={clerk.unmountTaskChooseOrganization}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'TaskChooseOrganization', renderWhileLoading: true }
-);
-
-export const TaskResetPassword = withClerk(
-  (props: WithClerkProp<TaskResetPasswordProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountTaskResetPassword}
-        unmount={clerk.unmountTaskResetPassword}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'TaskResetPassword', renderWhileLoading: true }
-);
-
-export const TaskSetupMFA = withClerk(
-  (props: WithClerkProp<TaskSetupMFAProps & FallbackProp>) => {
-    const clerk = useIsomorphicClerk();
-    return (
-      <ClerkComponentFrame
-        clerk={props.clerk}
-        component={props.component}
-        hasFallback={hasJSXProp(props, 'fallback')}
-        fallback={props.fallback}
-        mount={clerk.mountTaskSetupMFA}
-        unmount={clerk.unmountTaskSetupMFA}
-        props={clerkProps(props)}
-      />
-    );
-  },
-  { component: 'TaskSetupMFA', renderWhileLoading: true }
+export const TaskSetupMFA = createMountedComponent<TaskSetupMFAProps>(
+  'TaskSetupMFA',
+  (clerk) => ({
+    mount: clerk.mountTaskSetupMFA,
+    unmount: clerk.unmountTaskSetupMFA
+  })
 );
