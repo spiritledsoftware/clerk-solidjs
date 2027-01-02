@@ -42,10 +42,6 @@ declare global {
   }
 }
 
-export type Prettify<T> = {
-  [K in keyof T]: T[K];
-} & {};
-
 /**
  * Redeclaration of the `Ui` type from `@clerk/ui/internal`, so a `ui` object from any
  * `@clerk/ui` version is accepted without a type mismatch.

@@ -60,16 +60,3 @@ export function useClerkInstanceContext(
     return ctx.clerk as unknown as LoadedClerk;
   };
 }
-
-/**
- * Same as {@link useClerkInstanceContext}, typed as the isomorphic wrapper.
- *
- * @internal
- */
-export function useIsomorphicClerkContext(
-  source = 'useClerk'
-): Accessor<IsomorphicClerk> {
-  return useClerkInstanceContext(
-    source
-  ) as unknown as Accessor<IsomorphicClerk>;
-}

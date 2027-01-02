@@ -42,9 +42,6 @@ export const isCustomItem = (
   CUSTOM_ITEM in value &&
   (kind === undefined || (value as CustomItemMarker)[CUSTOM_ITEM] === kind);
 
-export const customItemKind = (value: CustomItemMarker): CustomItemKind =>
-  value[CUSTOM_ITEM];
-
 type Scope = 'customPages' | 'menuItems';
 
 /**
