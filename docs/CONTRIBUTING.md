@@ -35,7 +35,7 @@ The current setup is based on:
 
 ### Prerequisites
 
-Ensure that you have Node.js installed ([How to install Node](https://nodejs.org/en/download/)). Its version should be equal or higher than `20.19`.
+Ensure that you have Node.js installed ([How to install Node](https://nodejs.org/en/download/)). Its version should be equal or higher than `22.18`.
 
 ### Setting up your local environment
 

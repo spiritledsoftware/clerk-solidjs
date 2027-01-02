@@ -1,6 +1,6 @@
 [env]
 setup = """
-mise use -g node@20 pnpm@9.4.0
+mise use -g node@22 pnpm@9.4.0
 mise reshim
 """
 
