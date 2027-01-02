@@ -897,4 +897,90 @@ describe('isomorphicClerk', () => {
       expect(warnSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('isSatellite', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('returns the boolean isSatellite option in non-browser (SSR) environments', () => {
+      vi.stubGlobal('window', undefined);
+
+      const satelliteClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX',
+        isSatellite: true,
+        domain: 'satellite.example.com'
+      });
+      const nonSatelliteClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX',
+        isSatellite: false,
+        domain: 'example.com'
+      });
+      const defaultClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX'
+      });
+
+      expect(satelliteClerk.isSatellite).toBe(true);
+      expect(nonSatelliteClerk.isSatellite).toBe(false);
+      expect(defaultClerk.isSatellite).toBe(false);
+    });
+
+    it('throws in non-browser (SSR) environments when isSatellite is a function', () => {
+      vi.stubGlobal('window', undefined);
+
+      const fnSatelliteClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX',
+        isSatellite: (url) => url.hostname === 'satellite.example.com',
+        domain: 'satellite.example.com'
+      });
+
+      expect(() => fnSatelliteClerk.isSatellite).toThrow(
+        /not supported in non-browser environments/
+      );
+    });
+
+    it('preserves browser evaluation for boolean and function isSatellite options', () => {
+      const boolClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX',
+        isSatellite: true,
+        domain: 'satellite.example.com'
+      });
+      const fnClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX',
+        isSatellite: (url) => url.href === window.location.href,
+        domain: 'satellite.example.com'
+      });
+
+      expect(boolClerk.isSatellite).toBe(true);
+      expect(fnClerk.isSatellite).toBe(true);
+    });
+  });
+
+  describe('__internal_setEnvironment', () => {
+    it('forwards positional arguments with spread to clerkjs.__internal_setEnvironment', () => {
+      const setEnvironment = vi.fn();
+      const isomorphicClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX'
+      });
+      (isomorphicClerk as any).clerkjs = {
+        __internal_setEnvironment: setEnvironment
+      };
+
+      const envPayload = { authConfig: { singleSessionMode: true } };
+      isomorphicClerk.__internal_setEnvironment(envPayload, 'extra-arg');
+
+      expect(setEnvironment).toHaveBeenCalledTimes(1);
+      expect(setEnvironment).toHaveBeenCalledWith(envPayload, 'extra-arg');
+    });
+
+    it('returns undefined when clerkjs is not initialized', () => {
+      const isomorphicClerk = new IsomorphicClerk({
+        publishableKey: 'pk_test_XXX'
+      });
+
+      expect(
+        isomorphicClerk.__internal_setEnvironment({ authConfig: {} })
+      ).toBeUndefined();
+    });
+  });
 });

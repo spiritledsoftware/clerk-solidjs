@@ -136,7 +136,9 @@ export function useOAuthDeviceVerification(): UseOAuthDeviceVerificationReturn {
         if (generation === requestGeneration) setIsLoading(false);
       });
 
-    pendingLookup = { key, promise: request };
+    if (generation === requestGeneration) {
+      pendingLookup = { key, promise: request };
+    }
     return request;
   };
 
@@ -178,7 +180,9 @@ export function useOAuthDeviceVerification(): UseOAuthDeviceVerificationReturn {
         if (generation === requestGeneration) setIsSubmitting(false);
       });
 
-    pendingSubmit = { key, promise: request };
+    if (generation === requestGeneration) {
+      pendingSubmit = { key, promise: request };
+    }
     return request;
   };
 
@@ -194,6 +198,7 @@ export function useOAuthDeviceVerification(): UseOAuthDeviceVerificationReturn {
     reset: () => {
       generation += 1;
       pendingLookup = null;
+      pendingSubmit = null;
       setData(undefined);
       setResult(undefined);
       setError(null);

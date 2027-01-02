@@ -181,15 +181,27 @@ export class QueryCache {
       | ((current?: T) => Promise<T | undefined> | T | undefined)
   ): Promise<T | undefined> {
     const entry = this.#ensure<T>(key);
-    const next =
-      typeof value === 'function'
-        ? await (
-            value as (current?: T) => Promise<T | undefined> | T | undefined
-          )(entry.data)
-        : value;
-    entry.requestId++;
+    const requestId = ++entry.requestId;
+    const wasFetching = entry.fetching;
     entry.fetching = false;
     entry.promise = undefined;
+    let next: T | undefined;
+    try {
+      next =
+        typeof value === 'function'
+          ? await (
+              value as (current?: T) => Promise<T | undefined> | T | undefined
+            )(entry.data)
+          : value;
+    } catch (error) {
+      if (wasFetching && this.#isCurrent(entry, requestId)) {
+        this.#notify();
+      }
+      throw error;
+    }
+    if (!this.#isCurrent(entry, requestId)) {
+      return next;
+    }
     entry.data = next;
     entry.hasData = true;
     entry.error = null;

@@ -302,7 +302,10 @@ const _UserButton = withClerk(
       mount: (node, value) => clerk.mountUserButton(node, value),
       unmount: (node) => clerk.unmountUserButton(node),
       updateProps: (value) => clerk.__internal_updateProps(value),
-      props: () => buttonProps()
+      props: () => buttonProps(),
+      get component() {
+        return props.component;
+      }
     };
     // The children are resolved here, so an `<Outlet />` among them needs the context
     // around the resolution rather than around the rendered output.

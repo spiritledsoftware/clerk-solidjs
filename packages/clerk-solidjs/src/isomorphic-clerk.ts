@@ -540,7 +540,7 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
     if (typeof this.options.isSatellite === 'function') {
       return errorThrower.throw(unsupportedNonBrowserDomainOrProxyUrlFunction);
     }
-    return false;
+    return this.options.isSatellite || false;
   }
 
   setProtectAssertion = (assertion?: ProtectAssertion): void => {
@@ -1123,7 +1123,7 @@ export class IsomorphicClerk implements IsomorphicLoadedClerk {
 
   __internal_setEnvironment(...args: any): void {
     if (this.clerkjs && '__internal_setEnvironment' in this.clerkjs) {
-      (this.clerkjs as any).__internal_setEnvironment(args);
+      (this.clerkjs as any).__internal_setEnvironment(...args);
     } else {
       return undefined;
     }
