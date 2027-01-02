@@ -1,14 +1,7 @@
-import { transformAsync } from '@babel/core';
-// @ts-expect-error - no types
-import presetTypescript from '@babel/preset-typescript';
-// @ts-expect-error - no types
-import solidPlugin from '@solidjs/babel-plugin';
-import { readFile } from 'node:fs/promises';
-import { defineConfig, type Options } from 'tsup';
+import { transform } from '@solidjs/compiler';
+import { defineConfig, type Rolldown, type UserConfig } from 'tsdown';
 import clerkJsPackage from './node_modules/@clerk/clerk-js/package.json' with { type: 'json' };
 import thisPackage from './package.json' with { type: 'json' };
-
-type Plugin = NonNullable<Options['esbuildPlugins']>[number];
 
 /**
  * Entries that render JSX. Each one is published three ways:
@@ -30,21 +23,24 @@ const plainEntries = {
   'start/server/index': 'src/start/server/index.ts'
 };
 
-const solidBabel = (generate: 'dom' | 'ssr', dev: boolean): Plugin => ({
-  name: `solid-${generate}`,
-  setup(build) {
-    build.onLoad({ filter: /\.[cm]?[jt]sx$/ }, async (args) => {
-      const source = await readFile(args.path, 'utf8');
-      const result = await transformAsync(source, {
-        filename: args.path,
-        babelrc: false,
-        configFile: false,
-        sourceMaps: 'inline',
-        presets: [[presetTypescript, { onlyRemoveTypeImports: true }]],
-        plugins: [[solidPlugin, { generate, hydratable: true, dev }]]
+const solidOxc = (generate: 'dom' | 'ssr', dev: boolean): Rolldown.Plugin => ({
+  name: `solid-oxc-${generate}`,
+  transform: {
+    filter: { id: /\.[cm]?[jt]sx$/ },
+    handler(code, id) {
+      const result = transform(code, {
+        filename: id,
+        generate,
+        hydratable: true,
+        dev,
+        sourceMap: true
       });
-      return { contents: result?.code ?? '', loader: 'js' };
-    });
+      return {
+        code: result.code,
+        map: result.map ?? undefined,
+        moduleType: 'ts'
+      };
+    }
   }
 });
 
@@ -52,48 +48,47 @@ export default defineConfig((config) => {
   const watching = !!config.watch;
   const shouldPublish = !!config.env?.publish;
 
-  const external = [
+  const neverBundle = [
     ...Object.keys(thisPackage.peerDependencies),
     /^solid-js/,
     /^@solidjs\//
   ];
 
   const define = {
-    PACKAGE_NAME: `"${thisPackage.name}"`,
-    PACKAGE_VERSION: `"${thisPackage.version}"`,
-    JS_PACKAGE_VERSION: `"${clerkJsPackage.version}"`,
+    PACKAGE_NAME: JSON.stringify(thisPackage.name),
+    PACKAGE_VERSION: JSON.stringify(thisPackage.version),
+    JS_PACKAGE_VERSION: JSON.stringify(clerkJsPackage.version),
     __DEV__: `${watching}`
   };
 
-  const shared: Options = {
+  const shared: UserConfig = {
     format: 'esm',
     target: 'esnext',
     platform: 'neutral',
     outDir: 'dist',
-    treeshake: watching ? false : 'recommended',
+    fixedExtension: false,
+    treeshake: !watching,
     sourcemap: true,
-    splitting: true,
-    external,
+    clean: false,
+    hash: 'content',
+    deps: { neverBundle },
     define,
     dts: false
   };
 
-  const configs: Options[] = [
+  const configs: UserConfig[] = [
     {
       ...shared,
       name: 'jsx',
       entry: jsxEntries,
       clean: !watching,
-      outExtension: () => ({ js: '.jsx' }),
-      esbuildOptions(options) {
-        options.jsx = 'preserve';
-      }
+      outExtensions: () => ({ js: '.jsx' })
     },
     {
       ...shared,
       name: 'dom',
       entry: jsxEntries,
-      esbuildPlugins: [solidBabel('dom', watching)]
+      plugins: [solidOxc('dom', watching)]
     },
     {
       ...shared,
@@ -104,7 +99,7 @@ export default defineConfig((config) => {
           src
         ])
       ),
-      esbuildPlugins: [solidBabel('ssr', watching)]
+      plugins: [solidOxc('ssr', watching)]
     },
     {
       ...shared,
