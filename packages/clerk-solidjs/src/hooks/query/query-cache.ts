@@ -186,18 +186,15 @@ export class QueryCache {
     entry.fetching = false;
     entry.promise = undefined;
     let next: T | undefined;
-    try {
-      next =
-        typeof value === 'function'
-          ? await (
-              value as (current?: T) => Promise<T | undefined> | T | undefined
-            )(entry.data)
-          : value;
-    } catch (error) {
-      if (wasFetching && this.#isCurrent(entry, requestId)) {
+    if (typeof value === 'function') {
+      if (wasFetching) {
         this.#notify();
       }
-      throw error;
+      next = await (
+        value as (current?: T) => Promise<T | undefined> | T | undefined
+      )(entry.data);
+    } else {
+      next = value;
     }
     if (!this.#isCurrent(entry, requestId)) {
       return next;

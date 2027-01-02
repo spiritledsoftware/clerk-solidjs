@@ -9,6 +9,36 @@ const makeKey = (name = 'items'): QueryKey => ({
   tracked: { userId: 'user_1' }
 });
 
+const observeReads = <T>(cache: QueryCache, hash: string) => {
+  let reads = 0;
+  let latestFetching: boolean | undefined;
+  let latestData: T | undefined;
+  const dispose = createRoot((disposeRoot) => {
+    createEffect(
+      () => {
+        const entry = cache.read<T>(hash);
+        return {
+          fetching: entry?.fetching,
+          data: entry?.data
+        };
+      },
+      (snapshot) => {
+        reads += 1;
+        latestFetching = snapshot.fetching;
+        latestData = snapshot.data;
+      }
+    );
+    return disposeRoot;
+  });
+  flush();
+  return {
+    reads: () => reads,
+    fetching: () => latestFetching,
+    data: () => latestData,
+    dispose
+  };
+};
+
 describe('QueryCache.setData', () => {
   it('writes direct values synchronously and supersedes an in-flight fetch', async () => {
     const cache = new QueryCache();
@@ -35,17 +65,7 @@ describe('QueryCache.setData', () => {
     const hash = hashQueryKey(key);
     await cache.setData(key, 'initial');
 
-    let reads = 0;
-    const dispose = createRoot((disposeRoot) => {
-      createEffect(
-        () => cache.read(hash),
-        () => {
-          reads += 1;
-        }
-      );
-      return disposeRoot;
-    });
-    flush();
+    const observer = observeReads<string>(cache, hash);
 
     try {
       const updater = deferred<string>();
@@ -53,7 +73,7 @@ describe('QueryCache.setData', () => {
 
       cache.remove((k) => k.stableKey === key.stableKey);
       flush();
-      const readsAfterRemove = reads;
+      const readsAfterRemove = observer.reads();
       expect(cache.peek(hash)).toBeUndefined();
 
       updater.resolve('stale-update');
@@ -61,9 +81,9 @@ describe('QueryCache.setData', () => {
       flush();
 
       expect(cache.peek(hash)).toBeUndefined();
-      expect(reads).toBe(readsAfterRemove);
+      expect(observer.reads()).toBe(readsAfterRemove);
     } finally {
-      dispose();
+      observer.dispose();
     }
   });
 
@@ -118,17 +138,7 @@ describe('QueryCache.setData', () => {
     await cache.setData(key, 'initial');
     const removedEntry = cache.peek(hash)!;
 
-    let reads = 0;
-    const dispose = createRoot((disposeRoot) => {
-      createEffect(
-        () => cache.read(hash),
-        () => {
-          reads += 1;
-        }
-      );
-      return disposeRoot;
-    });
-    flush();
+    const observer = observeReads<string>(cache, hash);
 
     try {
       const pending = cache.setData(key, () => {
@@ -136,7 +146,7 @@ describe('QueryCache.setData', () => {
         return 'should-not-write';
       });
       flush();
-      const readsAfterRemove = reads;
+      const readsAfterRemove = observer.reads();
 
       const result = await pending;
       flush();
@@ -144,9 +154,9 @@ describe('QueryCache.setData', () => {
       expect(result).toBe('should-not-write');
       expect(cache.peek(hash)).toBeUndefined();
       expect(removedEntry.data).toBe('initial');
-      expect(reads).toBe(readsAfterRemove);
+      expect(observer.reads()).toBe(readsAfterRemove);
     } finally {
-      dispose();
+      observer.dispose();
     }
   });
 
@@ -170,5 +180,69 @@ describe('QueryCache.setData', () => {
     pendingFetch.resolve('stale-fetch');
     await fetchPromise;
     expect(cache.peek(hash)?.data).toBeUndefined();
+  });
+
+  it('notifies reactive readers immediately when an async updater supersedes an in-flight fetch', async () => {
+    const cache = new QueryCache();
+    const key = makeKey();
+    const hash = hashQueryKey(key);
+    const pendingFetch = deferred<string>();
+    const updater = deferred<string>();
+    const observer = observeReads<string>(cache, hash);
+
+    try {
+      const fetchPromise = cache.fetch(key, () => pendingFetch.promise);
+      flush();
+      expect(observer.fetching()).toBe(true);
+
+      const setPromise = cache.setData(key, () => updater.promise);
+      flush();
+      expect(observer.fetching()).toBe(false);
+
+      updater.resolve('updated');
+      await expect(setPromise).resolves.toBe('updated');
+      flush();
+      expect(observer.fetching()).toBe(false);
+      expect(observer.data()).toBe('updated');
+
+      pendingFetch.resolve('stale-fetch');
+      await fetchPromise;
+      flush();
+      expect(observer.data()).toBe('updated');
+    } finally {
+      observer.dispose();
+    }
+  });
+
+  it('does not leave reactive fetching stuck true when a rejecting setData supersedes a pending async setData', async () => {
+    const cache = new QueryCache();
+    const key = makeKey();
+    const hash = hashQueryKey(key);
+    const pendingFetch = deferred<string>();
+    const slowUpdater = deferred<string>();
+    const observer = observeReads<string>(cache, hash);
+
+    try {
+      const fetchPromise = cache.fetch(key, () => pendingFetch.promise);
+      flush();
+      expect(observer.fetching()).toBe(true);
+
+      const firstSet = cache.setData(key, () => slowUpdater.promise);
+      const failure = new Error('second updater failed');
+      const secondSet = cache.setData(key, () => Promise.reject(failure));
+
+      await expect(secondSet).rejects.toBe(failure);
+      flush();
+      expect(observer.fetching()).toBe(false);
+
+      slowUpdater.resolve('stale-first');
+      pendingFetch.resolve('stale-fetch');
+      await Promise.all([firstSet, fetchPromise]);
+      flush();
+      expect(observer.fetching()).toBe(false);
+      expect(observer.data()).toBeUndefined();
+    } finally {
+      observer.dispose();
+    }
   });
 });
